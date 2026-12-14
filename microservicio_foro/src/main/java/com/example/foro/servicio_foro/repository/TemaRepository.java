@@ -9,6 +9,12 @@ import org.springframework.data.domain.Pageable;
 import com.example.foro.servicio_foro.model.Tema;
 
 public interface TemaRepository extends JpaRepository<Tema, Long>, JpaSpecificationExecutor<Tema> {
+    @EntityGraph(attributePaths = "categoria")
+    java.util.List<Tema> findByBloqueadoFalseOrderByCreadoEnDescIdDesc();
+
+    @EntityGraph(attributePaths = "categoria")
+    java.util.List<Tema> findByAutorIdOrderByCreadoEnDescIdDesc(Long autorId);
+
     boolean existsByCategoriaId(Long categoriaId);
 
     @Override

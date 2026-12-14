@@ -26,7 +26,9 @@ public class IdentidadFilter extends OncePerRequestFilter {
 
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
-        return "GET".equals(request.getMethod()) || !request.getRequestURI().startsWith("/api/");
+        String path = request.getRequestURI();
+        boolean privada = path.equals("/api/vistas/mis-temas") || path.equals("/api/vistas/moderacion");
+        return !path.startsWith("/api/") || ("GET".equals(request.getMethod()) && !privada);
     }
 
     @Override

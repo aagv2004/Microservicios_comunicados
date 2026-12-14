@@ -96,6 +96,12 @@ public class Tema {
         this.categoria = categoria;
     }
 
+    @Column(name = "autor_nombre", length = 100)
+    private String autorNombre;
+
+    public String getAutorNombre() { return autorNombre; }
+    public void setAutorNombre(String nombre) { autorNombre = nombre; }
+
     public Long getAutorId() {
         return autorId;
     }

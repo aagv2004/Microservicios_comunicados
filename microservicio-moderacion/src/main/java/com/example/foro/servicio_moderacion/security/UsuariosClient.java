@@ -49,6 +49,7 @@ public class UsuariosClient implements VerificadorIdentidad {
         return new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "Servicio de Usuarios no disponible");
     }
 
+    @com.fasterxml.jackson.annotation.JsonIgnoreProperties(ignoreUnknown = true)
     public record UsuarioResponse(Long id, String nombre, String correo, Identidad.Rol rol) {
     }
 }

@@ -34,7 +34,7 @@ public class UsuariosClient implements VerificadorIdentidad {
             if (usuario == null || usuario.id() == null || usuario.id() <= 0 || usuario.rol() == null) {
                 throw noDisponible();
             }
-            return new Identidad(usuario.id(), usuario.rol());
+            return new Identidad(usuario.id(), usuario.rol(), usuario.nombre());
         } catch (RestClientResponseException ex) {
             if (ex.getStatusCode().value() == 401 || ex.getStatusCode().value() == 403) {
                 throw new ApiException(HttpStatus.UNAUTHORIZED, "Correo o password incorrectos");
@@ -49,6 +49,7 @@ public class UsuariosClient implements VerificadorIdentidad {
         return new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "Servicio de Usuarios no disponible");
     }
 
+    @com.fasterxml.jackson.annotation.JsonIgnoreProperties(ignoreUnknown = true)
     public record UsuarioResponse(Long id, String nombre, String correo, Identidad.Rol rol) {
     }
 }

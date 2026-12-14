@@ -1,3 +1,9 @@
+@if (forum.loading()) {
+  <p role="status">Cargando datos del foro…</p>
+}
+@if (forum.loadError()) {
+  <p class="alert alert-danger" role="alert">{{ forum.loadError() }}</p>
+}
 <div
   class="row g-4 g-lg-5 align-items-start account-layout"
   [class.justify-content-center]="mode() !== 'profile'"
@@ -23,12 +29,8 @@
         }
         @case ('recovery') {
           <h2 id="form-title">Recuperar contraseña</h2>
-          <p class="form-description">Ingresa el correo de tu cuenta de demostración.</p>
-        }
-        @case ('reset') {
-          <h2 id="form-title">Restablecer contraseña</h2>
           <p class="form-description">
-            El enlace de prueba vence en 15 minutos y solo puede usarse una vez.
+            Usa el código de un solo uso que guardaste desde tu perfil.
           </p>
         }
         @case ('profile') {
@@ -74,13 +76,6 @@
           <p class="account-switch">
             ¿Primera vez por aquí? <a routerLink="/registro">Crear una cuenta</a>
           </p>
-          <details class="demo-accounts">
-            <summary>Cuentas de demostración</summary>
-            <p class="mt-2 mb-1">
-              USUARIO: <code>usuario@nexo.demo</code><br />ADMIN: <code>admin@nexo.demo</code>
-            </p>
-            <p class="mb-0">Contraseña para ambas: <code>NexoDemo2026!</code></p>
-          </details>
         }
         @case ('register') {
           <form [formGroup]="register" (ngSubmit)="submit()" novalidate>
@@ -131,35 +126,21 @@
           </p>
         }
         @case ('recovery') {
-          <form [formGroup]="recovery" (ngSubmit)="submit()" novalidate>
-            <fieldset [disabled]="busy()">
-              <app-form-field
-                id="recovery-email"
-                label="Correo electrónico"
-                type="email"
-                autocomplete="email"
-                [maxLength]="150"
-                [control]="recovery.controls.correo"
-              />
-              <button class="btn btn-primary w-100" type="submit">
-                {{ busy() ? 'Procesando…' : 'Solicitar recuperación de prueba' }}
-              </button>
-            </fieldset>
-          </form>
-          @if (recoveryToken()) {
-            <div class="recovery-demo mt-3">
-              <strong>Simulación de correo</strong>
-              <p>Este enlace se muestra aquí únicamente para probar la recuperación local.</p>
-              <a routerLink="/restablecer" [queryParams]="{ token: recoveryToken() }"
-                >Abrir enlace de recuperación de prueba →</a
-              >
-            </div>
-          }
-          <p class="account-switch"><a routerLink="/ingresar">Volver a iniciar sesión</a></p>
-        }
-        @case ('reset') {
           <form [formGroup]="reset" (ngSubmit)="submit()" novalidate>
             <fieldset [disabled]="busy() || !!message()">
+              <app-form-field
+                id="recover-email"
+                label="Correo de la cuenta"
+                type="email"
+                autocomplete="email"
+                [control]="reset.controls.correo"
+              />
+              <app-form-field
+                id="recover-code"
+                label="Código de recuperación"
+                autocomplete="one-time-code"
+                [control]="reset.controls.codigo"
+              />
               <app-form-field
                 id="reset-password"
                 label="Nueva contraseña"
@@ -186,8 +167,7 @@
             </fieldset>
           </form>
           <p class="account-switch">
-            <a routerLink="/ingresar">Iniciar sesión</a> ·
-            <a routerLink="/recuperar">Solicitar otro enlace</a>
+            <a routerLink="/ingresar">Iniciar sesión</a>
           </p>
         }
         @case ('profile') {
@@ -229,6 +209,25 @@
               </button>
             </fieldset>
           </form>
+          <section class="mt-4">
+            <h3>Código de recuperación</h3>
+            <p>
+              Guarda un código por si olvidas tu contraseña. Generar uno nuevo invalida el anterior.
+            </p>
+            <button
+              class="btn btn-outline-secondary"
+              type="button"
+              [disabled]="busy()"
+              (click)="generateCode()"
+            >
+              Generar código
+            </button>
+            @if (backupCode(); as code) {
+              <p role="status" class="mt-2">
+                Copia y guarda este código: <code>{{ code }}</code>
+              </p>
+            }
+          </section>
         }
       }
     </div>
@@ -247,8 +246,9 @@
         @for (topic of myTopics(); track topic.id) {
           <article class="publication-item">
             <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
-              <span class="publication-category">{{ forum.categoryName(topic.categoryId) }}</span
-              ><span class="publication-status" [class.is-blocked]="topic.blocked">{{
+              <span class="publication-category">{{
+                forum.categoryName(topic.categoryId)
+              }}</span><span class="publication-status" [class.is-blocked]="topic.blocked">{{
                 topic.blocked ? 'Bloqueada' : 'Visible'
               }}</span>
             </div>

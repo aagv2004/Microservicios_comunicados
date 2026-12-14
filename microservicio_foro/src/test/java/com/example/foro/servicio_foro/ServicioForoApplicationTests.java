@@ -232,6 +232,20 @@ class ServicioForoApplicationTests {
         assertThat(HTTP.send(peticion, HttpResponse.BodyHandlers.ofString()).statusCode()).isEqualTo(400);
     }
 
+    @Test void vistasSeparanPortadaAutorYModerador() throws Exception {
+        service.comentar(temaId, new ComentarioRequest("Respuesta"), AUTOR);
+        assertThat(json(enviar("GET", "/api/vistas/portada", null, null)).get(0).get("respuestas").asLong()).isOne();
+        assertThat(enviar("GET", "/api/vistas/mis-temas", null, null).statusCode()).isEqualTo(401);
+        assertThat(enviar("GET", "/api/vistas/moderacion", null, "test-autor").statusCode()).isEqualTo(403);
+        var decision = Map.of("bloqueado", true, "motivo", "Revisión");
+        assertThat(enviar("PUT", "/api/moderacion/temas/" + temaId, decision, "test-admin").statusCode()).isEqualTo(200);
+        assertThat(json(enviar("GET", "/api/vistas/portada", null, null)).size()).isZero();
+        assertThat(json(enviar("GET", "/api/vistas/mis-temas", null, "test-autor")).get(0).get("motivo").asText()).isEqualTo("Revisión");
+        assertThat(json(enviar("GET", "/api/vistas/mis-temas", null, "test-admin")).size()).isZero();
+        var bandeja = json(enviar("GET", "/api/vistas/moderacion", null, "test-admin"));
+        assertThat(bandeja.get("comentarios").get(0).get("temaBloqueado").asBoolean()).isTrue();
+    }
+
     @Test void bloqueoTemaOcultaContenidoYReaperturaLoRestaura() throws Exception {
         var comentario = service.comentar(temaId, new ComentarioRequest("Comentario existente"), AUTOR);
         String ruta = "/api/moderacion/temas/" + temaId;

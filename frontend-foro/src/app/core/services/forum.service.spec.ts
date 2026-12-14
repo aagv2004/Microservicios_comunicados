@@ -1,238 +1,161 @@
 import { TestBed } from '@angular/core/testing';
-import { FormBuilder } from '@angular/forms';
-import {
-  ActivatedRoute,
-  ActivatedRouteSnapshot,
-  convertToParamMap,
-  Router,
-  RouterStateSnapshot,
-} from '@angular/router';
-import { webcrypto } from 'node:crypto';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { AuthService } from './auth.service';
+import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClientTesting, HttpTestingController } from '@angular/common/http/testing';
 import { ForumService } from './forum.service';
-import { adminGuard } from '../guards/admin.guard';
-import { ModerationPage } from '../../features/forum/moderation-page';
-import { ModerationItem } from '../models/forum';
+import { AuthService } from './auth.service';
 
-class ModerationPageTest extends ModerationPage {
-  get viewItems() {
-    return this.items();
-  }
-  get statusMessage() {
-    return this.message();
-  }
-  get decision() {
-    return this.selected();
-  }
-  get contentType() {
-    return this.type();
-  }
-  choose(item: ModerationItem) {
-    this.select(item);
-  }
-  setReason(reason: string) {
-    this.form.controls.reason.setValue(reason);
-  }
-  confirm() {
-    this.submit();
-  }
-  showBlocked() {
-    this.filter.set('blocked');
-  }
-}
-
-let auth: AuthService;
-let forum: ForumService;
-const route = { snapshot: { queryParamMap: convertToParamMap({}) } };
-const input = {
-  title: 'Una conversación nueva',
-  categoryId: 'tecnologia',
-  content: 'Una idea para conversar',
-};
-const login = (role = 'usuario') => auth.login(role + '@nexo.demo', 'NexoDemo2026!');
-beforeEach(() => {
-  vi.stubGlobal('crypto', webcrypto);
-  route.snapshot.queryParamMap = convertToParamMap({});
-  TestBed.configureTestingModule({
-    providers: [
-      FormBuilder,
-      { provide: Router, useValue: { createUrlTree: (commands: string[]) => commands[0] } },
-      { provide: ActivatedRoute, useValue: route },
-    ],
+describe('forum.service', () => {
+  const row = {
+    id: 10,
+    titulo: 'Conversación',
+    contenido: 'Texto',
+    categoriaId: 2,
+    categoriaNombre: 'Cine',
+    autorId: 4,
+    creadoEn: '2026-12-09',
+    actualizadoEn: '2026-12-09',
+  };
+  const identity = { id: '4', nombre: 'Ale', rol: 'USUARIO' };
+  let http: HttpTestingController;
+  let forum: ForumService;
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        {
+          provide: AuthService,
+          useValue: {
+            user: () => identity,
+            options: { headers: { Authorization: 'Basic fixture' } },
+          },
+        },
+      ],
+    });
+    http = TestBed.inject(HttpTestingController);
+    forum = TestBed.inject(ForumService);
   });
-  auth = TestBed.inject(AuthService);
-  forum = TestBed.inject(ForumService);
-});
-afterEach(() => vi.unstubAllGlobals());
+  afterEach(() => http.verify());
 
-it('permite lectura pública y exige sesión para publicar, comentar y moderar', () => {
-  expect(forum.topics()).toHaveLength(5);
-  expect(forum.topics().every((topic) => topic.replies === 0)).toBe(true);
-  expect(forum.topic(999)).toBeUndefined();
-  expect(() => forum.publish(input)).toThrow('Inicia sesión');
-  expect(() => forum.comment(1, 'Comentario')).toThrow('Inicia sesión');
-  expect(() => forum.moderationItems()).toThrow('Inicia sesión');
-});
-it('el autor publica, edita y elimina con contadores reales', async () => {
-  await login();
-  const id = forum.publish({ ...input, title: '  Nuevo tema  ' });
-  expect(forum.topic(id)?.title).toBe('Nuevo tema');
-  expect(forum.topic(id)?.authorId).toBe(auth.user()?.id);
-  expect(forum.topics()[0].id).toBe(id);
-  forum.updateTopic(id, { ...input, title: 'Tema actualizado' });
-  const comment = forum.comment(id, '  Respuesta  ');
-  expect(forum.comments(id)[0].content).toBe('Respuesta');
-  expect(forum.topics()[0].replies).toBe(1);
-  expect(() => forum.deleteTopic(id)).toThrow('tiene comentarios');
-  forum.updateComment(comment, 'Respuesta editada');
-  expect(forum.comments(id)[0].content).toBe('Respuesta editada');
-  forum.deleteComment(comment);
-  expect(forum.topics()[0].replies).toBe(0);
-  forum.deleteTopic(id);
-  expect(forum.topic(id)).toBeUndefined();
-});
-it('otro usuario y ADMIN no modifican contenido ajeno', async () => {
-  await login();
-  const id = forum.publish(input);
-  const comment = forum.comment(id, 'Contenido');
-  await auth.register('Otra Persona', 'otra@correo.cl', 'OtraClave2026!');
-  for (const role of ['otro', 'admin']) {
-    if (role === 'admin') await login('admin');
-    expect(forum.canEdit(forum.topic(id)!)).toBe(false);
-    expect(() => forum.updateTopic(id, input)).toThrow('Solo el autor');
-    expect(() => forum.deleteTopic(id)).toThrow('Solo el autor');
-    expect(() => forum.updateComment(comment, 'Ajeno')).toThrow('Solo el autor');
-    expect(() => forum.deleteComment(comment)).toThrow('Solo el autor');
-  }
-});
-it('solo ADMIN bloquea; restaurar el tema conserva los bloqueos de comentarios', async () => {
-  await login();
-  const id = forum.publish(input);
-  const comment = forum.comment(id, 'Contenido');
-  expect(() => forum.moderate('topic', id, true, 'Normas')).toThrow('ADMIN');
-  expect(() => forum.moderationItems()).toThrow('ADMIN');
-  await login('admin');
-  forum.moderate('comment', comment, true, 'Spam');
-  forum.moderate('topic', id, true, 'Revisión');
-  expect(forum.topic(id)).toBeUndefined();
-  expect(forum.comments(id)).toEqual([]);
-  expect(forum.topics().some((topic) => topic.id === id)).toBe(false);
-  expect(forum.moderationItems().find((item) => item.type === 'comment')?.parentBlocked).toBe(true);
-  await login();
-  expect(() => forum.updateTopic(id, input)).toThrow('no está disponible');
-  expect(() => forum.comment(id, 'Intento')).toThrow('no está disponible');
-  expect(() => forum.updateComment(comment, 'Intento')).toThrow('no está disponible');
-  await login('admin');
-  forum.moderate('topic', id, false, 'Aprobado');
-  expect(forum.topic(id)?.moderatorId).toBe(auth.user()?.id);
-  expect(forum.comments(id)).toEqual([]);
-  forum.moderate('comment', comment, false, 'Restaurado');
-  expect(forum.comments(id)).toHaveLength(1);
-  expect(forum.topics().find((topic) => topic.id === id)?.replies).toBe(1);
-});
-it('el autor no puede editar ni borrar un comentario bloqueado', async () => {
-  await login();
-  const id = forum.comment(1, 'Respuesta');
-  await login('admin');
-  forum.moderate('comment', id, true, 'Normas');
-  await login();
-  expect(() => forum.updateComment(id, 'Intento')).toThrow('Solo el autor');
-  expect(() => forum.deleteComment(id)).toThrow('Solo el autor');
-});
-it('rechaza contenido vacío, tamaños y categorías inválidas', async () => {
-  await login();
-  for (const value of [
-    { ...input, title: ' ' },
-    { ...input, title: 'x'.repeat(151) },
-    { ...input, content: ' ' },
-    { ...input, content: 'x'.repeat(10001) },
-    { ...input, categoryId: 'no-existe' },
-  ])
-    expect(() => forum.publish(value)).toThrow();
-  expect(() => forum.comment(1, ' ')).toThrow();
-  expect(() => forum.comment(1, 'x'.repeat(5001))).toThrow();
-  expect(() => forum.comment(999, 'Contenido')).toThrow();
-  await login('admin');
-  expect(() => forum.moderate('topic', 1, true, ' ')).toThrow();
-  expect(() => forum.moderate('topic', 1, true, 'x'.repeat(501))).toThrow();
-  expect(() => forum.moderate('topic', 999, true, 'Normas')).toThrow();
-});
-it('devuelve copias, conserva el texto y refleja el nombre del autor', async () => {
-  await login();
-  const text = '<script>alert(1)</script>';
-  const id = forum.publish({ ...input, content: text });
-  const copy = { ...forum.topic(id)! };
-  copy.content = 'Alterado';
-  expect(forum.topic(id)?.content).toBe(text);
-  auth.updateProfile('Nuevo Nombre', 'usuario@nexo.demo', '');
-  expect(forum.topic(id)?.author).toBe('Nuevo Nombre');
-});
-it('la ruta de moderación admite solo ADMIN', async () => {
-  const guard = () =>
-    TestBed.runInInjectionContext(() =>
-      adminGuard({} as ActivatedRouteSnapshot, {} as RouterStateSnapshot),
+  it('carga en portada las categorías, el autor y el contador devueltos por el backend', async () => {
+    const reading = forum.loadTopics();
+    http.expectOne('/api/categorias').flush([{ id: 2, nombre: 'Cine' }]);
+    const req = http.expectOne('/api/vistas/portada');
+    expect(req.request.headers.has('Authorization')).toBe(false);
+    req.flush([{ tema: row, respuestas: 3, bloqueado: false }]);
+    await reading;
+    expect(forum.categoryName('2')).toBe('Cine');
+    expect(forum.topics()[0]).toEqual(
+      jasmine.objectContaining({ id: 10, replies: 3, author: 'Ale', excerpt: 'Texto' }),
     );
-  expect(guard()).toBe('/ingresar');
-  await login();
-  expect(guard()).toBe('/');
-  await login('admin');
-  expect(guard()).toBe(true);
-});
-it('mis publicaciones muestra propias, incluidas bloqueadas, y excluye otras', async () => {
-  expect(forum.myTopics()).toEqual([]);
-  await login();
-  const id = forum.publish(input);
-  forum.comment(id, 'Respuesta');
-  expect(forum.myTopics()).toHaveLength(1);
-  expect(forum.myTopics()[0].replies).toBe(1);
-  await login('admin');
-  expect(forum.myTopics()).toEqual([]);
-  forum.moderate('topic', id, true, 'Normas');
-  await login();
-  expect(forum.myTopics()[0]).toMatchObject({ id, blocked: true, moderationReason: 'Normas' });
-});
-it('publicar conserva la sesión y las publicaciones sobreviven al cambio de cuenta', async () => {
-  await login();
-  const userId = auth.user()?.id;
-  const id = forum.publish(input);
-  expect(forum.topic(id)?.title).toBe(input.title);
-  expect(auth.user()?.id).toBe(userId);
-  auth.logout();
-  expect(forum.myTopics()).toEqual([]);
-  await login();
-  expect(auth.user()?.id).toBe(userId);
-  expect(forum.myTopics()[0].id).toBe(id);
-});
-it('el panel refleja el bloqueo, mensaje, filtros y restauración', async () => {
-  await login('admin');
-  const page = TestBed.runInInjectionContext(() => new ModerationPageTest());
-  page.choose(page.viewItems.find((item) => item.type === 'topic' && item.id === 1)!);
-  page.setReason('Normas');
-  page.confirm();
-  expect(page.statusMessage).toBe('Contenido bloqueado.');
-  expect(page.decision).toBeNull();
-  expect(page.viewItems.find((item) => item.type === 'topic' && item.id === 1)?.blocked).toBe(true);
-  page.showBlocked();
-  expect(page.viewItems).toHaveLength(1);
-  page.choose(page.viewItems[0]);
-  page.setReason('Aprobado');
-  page.confirm();
-  expect(page.statusMessage).toBe('Contenido restaurado.');
-  expect(page.viewItems).toHaveLength(0);
-});
-it('el acceso desde comentario selecciona y bloquea únicamente ese comentario', async () => {
-  await login();
-  const id = forum.comment(1, 'Para moderar');
-  const other = forum.comment(1, 'Visible');
-  await login('admin');
-  route.snapshot.queryParamMap = convertToParamMap({ tipo: 'comment', id: String(id) });
-  const page = TestBed.runInInjectionContext(() => new ModerationPageTest());
-  expect(page.decision).toMatchObject({ type: 'comment', id });
-  expect(page.contentType).toBe('comment');
-  page.setReason('Normas');
-  page.confirm();
-  expect(page.statusMessage).toBe('Contenido bloqueado.');
-  expect(forum.topic(1)).toBeDefined();
-  expect(forum.comments(1).map((comment) => comment.id)).toEqual([other]);
+  });
+  it('solicita las publicaciones privadas con la identidad de la sesión', async () => {
+    const reading = forum.loadTopics(true);
+    http.expectOne('/api/categorias').flush([]);
+    const req = http.expectOne('/api/vistas/mis-temas');
+    expect(req.request.headers.get('Authorization')).toBe('Basic fixture');
+    req.flush([{ tema: row, respuestas: 0, bloqueado: true, motivo: 'Normas' }]);
+    await reading;
+    expect(forum.canEdit(forum.topics()[0])).toBe(false);
+    expect(forum.topics()[0].moderationReason).toBe('Normas');
+  });
+  it('envía título, categoría y contenido a Spring y usa el ID asignado por la BD', async () => {
+    const input = { title: ' Cine ', content: ' Texto ', categoryId: '2' };
+    for (const id of [undefined, 10]) {
+      const saving = forum.saveTopic(input, id);
+      const r = http.expectOne(id ? '/api/temas/10' : '/api/temas');
+      expect(r.request.method).toBe(id ? 'PUT' : 'POST');
+      expect(r.request.body).toEqual({ titulo: 'Cine', contenido: 'Texto', categoriaId: 2 });
+      r.flush(row);
+      expect((await saving).id).toBe(10);
+    }
+  });
+  it('recupera comentarios de todas las páginas en orden', async () => {
+    const reading = forum.loadDetail(10);
+    http.expectOne('/api/temas/10').flush(row);
+    for (let pagina = 0; pagina < 2; pagina++) {
+      await Promise.resolve();
+      const req = http.expectOne(
+        (r) => r.url === '/api/temas/10/comentarios' && r.params.get('pagina') === String(pagina),
+      );
+      req.flush({ elementos: [{ ...row, id: pagina + 8, temaId: 10 }], totalPaginas: 2 });
+    }
+    await reading;
+    expect(forum.comments().map((c) => c.id)).toEqual([8, 9]);
+    expect(forum.currentTopic()?.id).toBe(10);
+  });
+  it('muestra el error de lectura si una conversación está bloqueada', async () => {
+    const reading = forum.loadDetail(10);
+    http
+      .expectOne('/api/temas/10')
+      .flush({ mensaje: 'Tema no encontrado' }, { status: 404, statusText: 'Not Found' });
+    await reading;
+    expect(forum.currentTopic()).toBeUndefined();
+    expect(forum.loadError()).toBe('Tema no encontrado');
+  });
+  it('un detalle tardío no sustituye al de una navegación más reciente', async () => {
+    const first = forum.loadDetail(10);
+    const second = forum.loadDetail(11);
+    http.expectOne('/api/temas/11').flush({ ...row, id: 11 });
+    await Promise.resolve();
+    http
+      .expectOne((r) => r.url === '/api/temas/11/comentarios')
+      .flush({ elementos: [], totalPaginas: 0 });
+    await second;
+    http.expectOne('/api/temas/10').flush(row);
+    await Promise.resolve();
+    http
+      .expectOne((r) => r.url === '/api/temas/10/comentarios')
+      .flush({ elementos: [], totalPaginas: 0 });
+    await first;
+    expect(forum.currentTopic()?.id).toBe(11);
+  });
+  it('crea, edita y elimina comentarios sin enviar un autor elegido por el cliente', async () => {
+    for (const id of [undefined, 8]) {
+      const saving = forum.saveComment(10, ' Respuesta ', id);
+      const req = http.expectOne(id ? '/api/comentarios/8' : '/api/temas/10/comentarios');
+      expect(req.request.method).toBe(id ? 'PUT' : 'POST');
+      expect(req.request.body).toEqual({ contenido: 'Respuesta' });
+      req.flush({ ...row, id: 8, temaId: 10 });
+      await saving;
+    }
+    for (const type of ['topic', 'comment'] as const) {
+      const removing = forum.remove(type, 8);
+      const req = http.expectOne('/api/' + (type === 'topic' ? 'temas' : 'comentarios') + '/8');
+      expect(req.request.method).toBe('DELETE');
+      req.flush(null);
+      await removing;
+    }
+  });
+  it('mantiene el bloqueo del tema padre en la bandeja y permite restaurar el comentario', async () => {
+    const reading = forum.loadQueue();
+    http.expectOne('/api/vistas/moderacion').flush({
+      temas: [],
+      comentarios: [
+        {
+          tipo: 'comment',
+          id: 8,
+          temaId: 10,
+          texto: 'Respuesta',
+          autorId: 5,
+          bloqueado: true,
+          motivo: 'Normas',
+          temaBloqueado: true,
+        },
+      ],
+    });
+    await reading;
+    expect(forum.moderationItems()[0]).toEqual(
+      jasmine.objectContaining({
+        parentBlocked: true,
+        blocked: true,
+        reason: 'Normas',
+      }),
+    );
+    const saving = forum.moderate('comment', 8, false, ' Aprobado ');
+    const req = http.expectOne('/api/moderacion/comentarios/8');
+    expect(req.request.body).toEqual({ bloqueado: false, motivo: 'Aprobado' });
+    req.flush({});
+    await saving;
+  });
 });

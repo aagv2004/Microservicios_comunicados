@@ -1,0 +1,32 @@
+{
+  "/api/auth/**": {
+    "target": "http://127.0.0.1:8081"
+  },
+  "/api/usuarios": {
+    "target": "http://127.0.0.1:8081"
+  },
+  "/api/usuarios/**": {
+    "target": "http://127.0.0.1:8081"
+  },
+  "/api/categorias": {
+    "target": "http://127.0.0.1:8082"
+  },
+  "/api/categorias/**": {
+    "target": "http://127.0.0.1:8082"
+  },
+  "/api/temas": {
+    "target": "http://127.0.0.1:8082"
+  },
+  "/api/temas/**": {
+    "target": "http://127.0.0.1:8082"
+  },
+  "/api/comentarios/**": {
+    "target": "http://127.0.0.1:8082"
+  },
+  "/api/vistas/**": {
+    "target": "http://127.0.0.1:8082"
+  },
+  "/api/moderacion/**": {
+    "target": "http://127.0.0.1:8083"
+  }
+}

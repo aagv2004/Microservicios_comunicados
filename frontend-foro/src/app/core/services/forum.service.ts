@@ -1,313 +1,249 @@
-import { Injectable, computed, inject, signal } from '@angular/core';
-import { AuthService } from './auth.service';
+import { HttpClient } from '@angular/common/http';
+import { Injectable, inject, signal } from '@angular/core';
+import { firstValueFrom } from 'rxjs';
+import { AuthService, accountError } from './auth.service';
 import {
   Category,
-  Topic,
   ForumComment,
+  ModerationItem,
+  Topic,
   TopicInput,
   TopicSummary,
-  ModerationItem,
 } from '../models/forum';
+
+interface ApiContent {
+  id: number;
+  contenido: string;
+  autorId: number;
+  autorNombre?: string | null;
+  creadoEn: string;
+  actualizadoEn: string;
+}
+interface ApiTopic extends ApiContent {
+  titulo: string;
+  categoriaId: number;
+  categoriaNombre: string;
+}
+interface ApiComment extends ApiContent {
+  temaId: number;
+}
+interface Summary {
+  tema: ApiTopic;
+  respuestas: number;
+  bloqueado: boolean;
+  motivo: string | null;
+}
+interface QueueItem {
+  tipo: 'topic' | 'comment';
+  id: number;
+  temaId: number;
+  texto: string;
+  autorId: number;
+  autorNombre?: string | null;
+  bloqueado: boolean;
+  motivo: string | null;
+  temaBloqueado: boolean;
+}
+interface CommentPage {
+  elementos: ApiComment[];
+  totalPaginas: number;
+}
 
 @Injectable({ providedIn: 'root' })
 export class ForumService {
+  private readonly http = inject(HttpClient);
   private readonly auth = inject(AuthService);
-  readonly categories: readonly Category[] = [
-    { id: 'tecnologia', name: 'Tecnología', symbol: '⌘' },
-    { id: 'videojuegos', name: 'Videojuegos', symbol: '✳' },
-    { id: 'aprendizaje', name: 'Aprendizaje', symbol: '↗' },
-    { id: 'creatividad', name: 'Creatividad', symbol: '◈' },
-    { id: 'comunidad', name: 'Comunidad', symbol: '◎' },
-  ];
-  private readonly topicState = signal<readonly Topic[]>([
-    this.seedTopic(
-      1,
-      'tecnologia',
-      '¿Qué herramienta cambió tu forma de programar?',
-      'Desde un atajo del editor hasta esa extensión que ya no puedes dejar de usar. Compartamos nuestros descubrimientos.',
-      'Camila Rojas',
-    ),
-    this.seedTopic(
-      2,
-      'videojuegos',
-      'Jugar para mejorar: ¿cómo revisan sus partidas?',
-      'Estoy empezando a revisar mis repeticiones. ¿En qué se fijan primero para aprender sin perderse en los detalles?',
-      'Diego Muñoz',
-    ),
-    this.seedTopic(
-      3,
-      'aprendizaje',
-      'Pequeños proyectos, grandes aprendizajes',
-      'Un espacio para mostrar lo que estamos construyendo y contar qué aprendimos en el camino.',
-      'Javiera Soto',
-    ),
-    this.seedTopic(
-      4,
-      'creatividad',
-      'Inspiración para diseñar una interfaz más simple',
-      'Menos elementos, más intención. ¿Qué sitios o aplicaciones les inspiran cuando comienzan un diseño?',
-      'Matías Vera',
-    ),
-    this.seedTopic(
-      5,
-      'comunidad',
-      'Preséntate: ¿qué te gustaría aprender este mes?',
-      'Cuéntanos un poco de ti, tus intereses y esa idea que tienes pendiente. Quizás encuentres con quién compartirla.',
-      'Antonia Díaz',
-    ),
-  ]);
-  private readonly commentState = signal<readonly ForumComment[]>([]);
-  private nextTopicId = 6;
-  private nextCommentId = 1;
-  readonly topics = computed<readonly TopicSummary[]>(() =>
-    this.topicState()
-      .filter((topic) => !topic.blocked)
-      .map((topic) => ({
-        ...topic,
-        author: this.authorName(topic),
-        excerpt: topic.content.slice(0, 180),
-        initials: this.authorName(topic)
-          .split(/\s+/)
-          .map((word) => word[0])
-          .slice(0, 2)
-          .join(''),
-        replies: this.commentState().filter(
-          (comment) => comment.topicId === topic.id && !comment.blocked,
-        ).length,
-      }))
-      .sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id - a.id),
-  );
+  readonly categories = signal<readonly Category[]>([]);
+  readonly topics = signal<readonly TopicSummary[]>([]);
+  readonly currentTopic = signal<Topic | undefined>(undefined);
+  readonly comments = signal<readonly ForumComment[]>([]);
+  readonly moderationItems = signal<readonly ModerationItem[]>([]);
+  readonly loading = signal(false);
+  readonly loadError = signal('');
+  private generation = 0;
 
-  private seedTopic(
-    id: number,
-    categoryId: string,
-    title: string,
-    content: string,
-    author: string,
-  ): Topic {
-    const date = new Date(Date.UTC(2026, 10, 19 - id, 12)).toISOString();
+  private author(id: number, nombre?: string | null) {
+    const user = this.auth.user();
+    return user?.id === String(id) ? user.nombre : nombre || 'Usuario #' + id;
+  }
+  private content(row: ApiContent) {
     return {
-      id,
-      categoryId,
-      title,
-      content,
-      author,
-      authorId: 'seed-' + id,
-      createdAt: date,
-      updatedAt: date,
+      id: row.id,
+      authorId: String(row.autorId),
+      author: this.author(row.autorId, row.autorNombre),
+      content: row.contenido,
+      createdAt: row.creadoEn,
+      updatedAt: row.actualizadoEn,
       blocked: false,
       moderationReason: '',
       moderatorId: null,
     };
   }
-  private authorName(item: { authorId: string; author: string }): string {
-    const user = this.auth.user();
-    return user?.id === item.authorId ? user.nombre : item.author;
+  private topic(row: ApiTopic): Topic {
+    return { ...this.content(row), title: row.titulo, categoryId: String(row.categoriaId) };
   }
-  categoryName(id: string): string {
-    return this.categories.find((category) => category.id === id)?.name ?? '';
+  categoryName(id: string) {
+    return this.categories().find((c) => c.id === id)?.name ?? '';
   }
-  topic(id: number): Topic | undefined {
-    const topic = this.topicState().find((item) => item.id === id && !item.blocked);
-    return topic ? { ...topic, author: this.authorName(topic) } : undefined;
-  }
-  comments(topicId: number): readonly ForumComment[] {
-    if (!this.topic(topicId)) return [];
-    return this.commentState()
-      .filter((comment) => comment.topicId === topicId && !comment.blocked)
-      .map((comment) => ({ ...comment, author: this.authorName(comment) }));
-  }
-  myTopics(): readonly TopicSummary[] {
-    const user = this.auth.user();
-    if (!user) return [];
-    return this.topicState()
-      .filter((topic) => topic.authorId === user.id)
-      .map((topic) => ({
-        ...topic,
-        author: user.nombre,
-        excerpt: topic.content.slice(0, 180),
-        initials: user.nombre
-          .split(/\s+/)
-          .map((word) => word[0])
-          .slice(0, 2)
-          .join(''),
-        replies: this.commentState().filter(
-          (comment) => comment.topicId === topic.id && !comment.blocked,
-        ).length,
-      }))
-      .sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id - a.id);
+  canEdit(item: { authorId: string; blocked: boolean }) {
+    return this.auth.user()?.id === item.authorId && !item.blocked;
   }
 
-  canEdit(item: { authorId: string; blocked: boolean }): boolean {
-    const user = this.auth.user();
-    return !!user && user.id === item.authorId && !item.blocked;
-  }
-  private requireUser() {
-    const user = this.auth.user();
-    if (!user) throw new Error('Inicia sesión para realizar esta acción.');
-    return user;
-  }
-  private requireAuthor(item: { authorId: string; blocked: boolean }): void {
-    if (!this.canEdit(item)) throw new Error('Solo el autor puede modificar contenido disponible.');
-  }
-  private requireAdmin() {
-    const user = this.requireUser();
-    if (user.rol !== 'ADMIN') throw new Error('Esta acción requiere el rol ADMIN.');
-    return user;
-  }
-  private requireTopic(id: number): Topic {
-    const topic = this.topic(id);
-    if (!topic) throw new Error('La conversación no está disponible.');
-    return topic;
-  }
-  private validateContent(content: string, maximum: number): string {
-    const trimmed = content.trim();
-    if (!trimmed || trimmed.length > maximum)
-      throw new Error(`El contenido debe tener entre 1 y ${maximum} caracteres.`);
-    return trimmed;
-  }
-  private validateTopic(input: TopicInput): TopicInput {
-    const title = input.title.trim();
-    if (title.length < 3 || title.length > 150)
-      throw new Error('El título debe tener entre 3 y 150 caracteres.');
-    if (!this.categories.some((category) => category.id === input.categoryId))
-      throw new Error('Selecciona una categoría válida.');
-    return {
-      title,
-      content: this.validateContent(input.content, 10000),
-      categoryId: input.categoryId,
-    };
-  }
-  publish(input: TopicInput): number {
-    const user = this.requireUser();
-    const values = this.validateTopic(input);
-    const id = this.nextTopicId++;
-    const now = new Date().toISOString();
-    this.topicState.update((items) => [
-      ...items,
-      {
-        ...values,
-        id,
-        authorId: user.id,
-        author: user.nombre,
-        createdAt: now,
-        updatedAt: now,
-        blocked: false,
-        moderationReason: '',
-        moderatorId: null,
-      },
-    ]);
-    return id;
-  }
-  updateTopic(id: number, input: TopicInput): void {
-    const topic = this.requireTopic(id);
-    this.requireAuthor(topic);
-    const values = this.validateTopic(input);
-    this.topicState.update((items) =>
-      items.map((item) =>
-        item.id === id ? { ...item, ...values, updatedAt: new Date().toISOString() } : item,
-      ),
+  private async fetchCategories() {
+    const rows = await firstValueFrom(
+      this.http.get<{ id: number; nombre: string }[]>('/api/categorias'),
     );
+    return rows.map((c) => ({ id: String(c.id), name: c.nombre, symbol: '#' }));
   }
-  deleteTopic(id: number): void {
-    const topic = this.requireTopic(id);
-    this.requireAuthor(topic);
-    if (this.commentState().some((comment) => comment.topicId === id))
-      throw new Error(
-        'Este tema tiene comentarios. Deben eliminarse antes de borrar la conversación.',
-      );
-    this.topicState.update((items) => items.filter((item) => item.id !== id));
-  }
-  comment(topicId: number, content: string): number {
-    const user = this.requireUser();
-    this.requireTopic(topicId);
-    const text = this.validateContent(content, 5000);
-    const id = this.nextCommentId++;
-    const now = new Date().toISOString();
-    this.commentState.update((items) => [
-      ...items,
-      {
-        id,
-        topicId,
-        content: text,
-        authorId: user.id,
-        author: user.nombre,
-        createdAt: now,
-        updatedAt: now,
-        blocked: false,
-        moderationReason: '',
-        moderatorId: null,
-      },
-    ]);
-    return id;
-  }
-  updateComment(id: number, content: string): void {
-    const comment = this.commentState().find((item) => item.id === id);
-    if (!comment) throw new Error('El comentario no está disponible.');
-    this.requireTopic(comment.topicId);
-    this.requireAuthor(comment);
-    const text = this.validateContent(content, 5000);
-    this.commentState.update((items) =>
-      items.map((item) =>
-        item.id === id ? { ...item, content: text, updatedAt: new Date().toISOString() } : item,
-      ),
-    );
-  }
-  deleteComment(id: number): void {
-    const comment = this.commentState().find((item) => item.id === id);
-    if (!comment) throw new Error('El comentario no está disponible.');
-    this.requireTopic(comment.topicId);
-    this.requireAuthor(comment);
-    this.commentState.update((items) => items.filter((item) => item.id !== id));
-  }
-  moderationItems(): readonly ModerationItem[] {
-    this.requireAdmin();
-    return [
-      ...this.topicState().map((topic) => ({
-        type: 'topic' as const,
-        id: topic.id,
-        topicId: topic.id,
-        title: topic.title,
-        author: this.authorName(topic),
-        blocked: topic.blocked,
-        reason: topic.moderationReason,
-        parentBlocked: false,
-      })),
-      ...this.commentState().map((comment) => ({
-        type: 'comment' as const,
-        id: comment.id,
-        topicId: comment.topicId,
-        title: comment.content,
-        author: this.authorName(comment),
-        blocked: comment.blocked,
-        reason: comment.moderationReason,
-        parentBlocked: this.topicState().some(
-          (topic) => topic.id === comment.topicId && topic.blocked,
-        ),
-      })),
-    ];
-  }
-  moderate(type: 'topic' | 'comment', id: number, blocked: boolean, reason: string): void {
-    const admin = this.requireAdmin();
-    const text = this.validateContent(reason, 500);
-    const patch = {
-      blocked,
-      moderationReason: text,
-      moderatorId: admin.id,
-      updatedAt: new Date().toISOString(),
-    };
-    if (type === 'topic') {
-      if (!this.topicState().some((topic) => topic.id === id))
-        throw new Error('La conversación no existe.');
-      this.topicState.update((items) =>
-        items.map((item) => (item.id === id ? { ...item, ...patch } : item)),
-      );
-    } else {
-      if (!this.commentState().some((comment) => comment.id === id))
-        throw new Error('El comentario no existe.');
-      this.commentState.update((items) =>
-        items.map((item) => (item.id === id ? { ...item, ...patch } : item)),
-      );
+
+  // El resultado de una navegación anterior nunca reemplaza la pantalla actual.
+  private async load(read: () => Promise<() => void>) {
+    const generation = ++this.generation;
+    this.loadError.set('');
+    this.loading.set(true);
+    try {
+      const apply = await read();
+      if (generation === this.generation) apply();
+    } catch (error) {
+      if (generation === this.generation) this.loadError.set(accountError(error));
+    } finally {
+      if (generation === this.generation) this.loading.set(false);
     }
+  }
+  loadTopics(own = false) {
+    return this.load(async () => {
+      const [categories, rows] = await Promise.all([
+        this.fetchCategories(),
+        firstValueFrom(
+          this.http.get<Summary[]>(
+            '/api/vistas/' + (own ? 'mis-temas' : 'portada'),
+            own ? this.auth.options : {},
+          ),
+        ),
+      ]);
+      const summaries = rows.map((r) => {
+        const topic = this.topic(r.tema);
+        return {
+          ...topic,
+          blocked: r.bloqueado,
+          moderationReason: r.motivo ?? '',
+          replies: r.respuestas,
+          excerpt: topic.content.slice(0, 180),
+          initials: topic.author
+            .split(/\s+/)
+            .slice(0, 2)
+            .map((w) => w[0])
+            .join(''),
+        };
+      });
+      return () => {
+        this.categories.set(categories);
+        this.topics.set(summaries);
+      };
+    });
+  }
+  loadEditor(id?: number) {
+    this.currentTopic.set(undefined);
+    return this.load(async () => {
+      const [categories, row] = await Promise.all([
+        this.fetchCategories(),
+        id === undefined ? undefined : firstValueFrom(this.http.get<ApiTopic>('/api/temas/' + id)),
+      ]);
+      return () => {
+        this.categories.set(categories);
+        this.currentTopic.set(row ? this.topic(row) : undefined);
+      };
+    });
+  }
+  loadDetail(id: number) {
+    if (this.currentTopic()?.id !== id) {
+      this.currentTopic.set(undefined);
+      this.comments.set([]);
+    }
+    return this.load(async () => {
+      const row = await firstValueFrom(this.http.get<ApiTopic>('/api/temas/' + id));
+      const comments: ForumComment[] = [];
+      let page = 0;
+      let pages: number;
+      do {
+        const result = await firstValueFrom(
+          this.http.get<CommentPage>('/api/temas/' + id + '/comentarios', {
+            params: { pagina: page, tamanio: 100 },
+          }),
+        );
+        comments.push(...result.elementos.map((c) => ({ ...this.content(c), topicId: c.temaId })));
+        pages = result.totalPaginas;
+        page++;
+      } while (page < pages);
+      return () => {
+        this.currentTopic.set(this.topic(row));
+        this.comments.set(comments);
+        this.categories.set([
+          { id: String(row.categoriaId), name: row.categoriaNombre, symbol: '#' },
+        ]);
+      };
+    });
+  }
+  loadQueue() {
+    return this.load(async () => {
+      const rows = await firstValueFrom(
+        this.http.get<{ temas: QueueItem[]; comentarios: QueueItem[] }>(
+          '/api/vistas/moderacion',
+          this.auth.options,
+        ),
+      );
+      const items = [...rows.temas, ...rows.comentarios].map((r) => ({
+        type: r.tipo,
+        id: r.id,
+        topicId: r.temaId,
+        title: r.texto,
+        author: this.author(r.autorId, r.autorNombre),
+        blocked: r.bloqueado,
+        reason: r.motivo ?? '',
+        parentBlocked: r.temaBloqueado,
+      }));
+      return () => this.moderationItems.set(items);
+    });
+  }
+  saveTopic(input: TopicInput, id?: number) {
+    const data = {
+      titulo: input.title.trim(),
+      contenido: input.content.trim(),
+      categoriaId: Number(input.categoryId),
+    };
+    return firstValueFrom(
+      id === undefined
+        ? this.http.post<ApiTopic>('/api/temas', data, this.auth.options)
+        : this.http.put<ApiTopic>('/api/temas/' + id, data, this.auth.options),
+    );
+  }
+  saveComment(topicId: number, content: string, id?: number) {
+    const data = { contenido: content.trim() };
+    return firstValueFrom(
+      id === undefined
+        ? this.http.post<ApiComment>(
+            '/api/temas/' + topicId + '/comentarios',
+            data,
+            this.auth.options,
+          )
+        : this.http.put<ApiComment>('/api/comentarios/' + id, data, this.auth.options),
+    );
+  }
+  remove(type: 'topic' | 'comment', id: number) {
+    return firstValueFrom(
+      this.http.delete<void>(
+        '/api/' + (type === 'topic' ? 'temas' : 'comentarios') + '/' + id,
+        this.auth.options,
+      ),
+    );
+  }
+  moderate(type: 'topic' | 'comment', id: number, blocked: boolean, reason: string) {
+    return firstValueFrom(
+      this.http.put(
+        '/api/moderacion/' + (type === 'topic' ? 'temas' : 'comentarios') + '/' + id,
+        { bloqueado: blocked, motivo: reason.trim() },
+        this.auth.options,
+      ),
+    );
   }
 }

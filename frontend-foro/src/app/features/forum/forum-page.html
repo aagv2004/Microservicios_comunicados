@@ -1,3 +1,9 @@
+@if (forum.loading()) {
+  <p role="status">Cargando datos del foro…</p>
+}
+@if (forum.loadError()) {
+  <p class="alert alert-danger" role="alert">{{ forum.loadError() }}</p>
+}
 <section class="hero mb-4 mb-lg-5" aria-labelledby="hero-title">
   <div class="row align-items-center g-4">
     <div class="col-12 col-md-9">
@@ -29,7 +35,7 @@
       >
         <span aria-hidden="true">▦</span> Todas las conversaciones
       </button>
-      @for (item of forum.categories; track item.id) {
+      @for (item of forum.categories(); track item.id) {
         <button
           type="button"
           class="category-button"
@@ -93,11 +99,13 @@
           </div>
         </article>
       } @empty {
-        <div class="empty-state">
-          <h3>No encontramos conversaciones</h3>
-          <p>Prueba con otras palabras o explora una categoría diferente.</p>
-          <button type="button" class="btn btn-dark" (click)="reset()">Limpiar filtros</button>
-        </div>
+        @if (!forum.loading() && !forum.loadError()) {
+          <div class="empty-state">
+            <h3>No encontramos conversaciones</h3>
+            <p>Prueba con otras palabras o explora una categoría diferente.</p>
+            <button type="button" class="btn btn-dark" (click)="reset()">Limpiar filtros</button>
+          </div>
+        }
       }
     </div>
   </section>

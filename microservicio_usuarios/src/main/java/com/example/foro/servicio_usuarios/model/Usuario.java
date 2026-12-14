@@ -29,6 +29,18 @@ public class Usuario {
     @JsonIgnore
     private String passwordHash;
 
+    @Column(length = 280)
+    private String biografia;
+
+    @JsonIgnore
+    @Column(name = "recuperacion_hash", length = 64)
+    private String recuperacionHash;
+
+    public String getBiografia() { return biografia; }
+    public void setBiografia(String valor) { biografia = valor; }
+    public String getRecuperacionHash() { return recuperacionHash; }
+    public void setRecuperacionHash(String valor) { recuperacionHash = valor; }
+
     @Version
     private Long version;
 

@@ -1,12 +1,13 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, effect, untracked, computed, inject, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule } from '@angular/forms';
 import { ForumService } from '../../core/services/forum.service';
-import { AuthService } from '../../core/services/auth.service';
+import { AuthService, accountError } from '../../core/services/auth.service';
 import { trimmedLength } from './forum.validators';
 @Component({
+  providers: [ForumService],
   selector: 'app-topic-detail',
   imports: [RouterLink, ReactiveFormsModule, DatePipe],
   templateUrl: './topic-detail.html',
@@ -22,19 +23,34 @@ export class TopicDetail {
   });
   private readonly fb = inject(FormBuilder).nonNullable;
   protected readonly id = computed(() => Number(this.params().get('id')));
-  protected readonly topic = computed(() => this.forum.topic(this.id()));
-  protected readonly comments = computed(() => this.forum.comments(this.id()));
+  protected readonly topic = this.forum.currentTopic;
+  protected readonly comments = this.forum.comments;
   protected readonly error = signal('');
   protected readonly message = signal('');
   protected readonly editingComment = signal<number | null>(null);
   protected readonly deleting = signal<{ type: 'topic' | 'comment'; id: number } | null>(null);
   protected readonly form = this.fb.group({ content: ['', trimmedLength(1, 5000)] });
   protected readonly editForm = this.fb.group({ content: ['', trimmedLength(1, 5000)] });
+  protected readonly busy = signal(false);
+  constructor() {
+    effect(() => {
+      const id = this.id();
+      untracked(() => {
+        this.deleting.set(null);
+        this.editingComment.set(null);
+        this.form.reset();
+        this.editForm.reset();
+        this.error.set('');
+        this.message.set('');
+        void this.forum.loadDetail(id);
+      });
+    });
+  }
   protected submit(): void {
     this.form.markAllAsTouched();
     if (this.form.invalid) return;
-    this.act(() => {
-      this.forum.comment(this.id(), this.form.getRawValue().content);
+    void this.act(async () => {
+      await this.forum.saveComment(this.id(), this.form.getRawValue().content);
       this.form.reset();
     }, 'Comentario publicado.');
   }
@@ -48,8 +64,8 @@ export class TopicDetail {
     if (this.editForm.invalid) return;
     const id = this.editingComment();
     if (id !== null)
-      this.act(() => {
-        this.forum.updateComment(id, this.editForm.getRawValue().content);
+      void this.act(async () => {
+        await this.forum.saveComment(this.id(), this.editForm.getRawValue().content, id);
         this.editingComment.set(null);
       }, 'Comentario actualizado.');
   }
@@ -57,21 +73,28 @@ export class TopicDetail {
     const target = this.deleting();
     if (!target) return;
     this.deleting.set(null);
-    this.act(() => {
+    void this.act(async () => {
       if (target.type === 'topic') {
-        this.forum.deleteTopic(target.id);
-        void this.router.navigateByUrl('/');
-      } else this.forum.deleteComment(target.id);
+        await this.forum.remove('topic', target.id);
+        await this.router.navigateByUrl('/');
+      } else await this.forum.remove('comment', target.id);
     }, 'Contenido eliminado.');
   }
-  private act(action: () => void, success: string): void {
+  private async act(action: () => Promise<void>, success: string) {
+    if (this.busy()) return;
+    this.busy.set(true);
+    const id = this.id();
     this.error.set('');
     this.message.set('');
     try {
-      action();
+      await action();
+      if (id !== this.id()) return;
+      if (this.router.url.startsWith('/temas/')) await this.forum.loadDetail(id);
       this.message.set(success);
     } catch (error) {
-      this.error.set(error instanceof Error ? error.message : 'No se pudo completar la acción.');
+      this.error.set(accountError(error));
+    } finally {
+      this.busy.set(false);
     }
   }
 }

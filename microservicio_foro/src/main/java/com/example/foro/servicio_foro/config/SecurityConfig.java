@@ -28,7 +28,9 @@ public class SecurityConfig {
                 .csrf(csrf -> csrf.disable())
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers("/api/moderacion/**").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.GET, "/api/vistas/portada").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/vistas/mis-temas").authenticated()
+                        .requestMatchers("/api/vistas/moderacion", "/api/moderacion/**").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.GET, "/api/categorias", "/api/categorias/**",
                                 "/api/temas", "/api/temas/**", "/api/comentarios/**").permitAll()
                         .requestMatchers("/api/categorias", "/api/categorias/**").hasRole("ADMIN")

@@ -34,6 +34,17 @@ public class AuthController {
         return authService.login(datos);
     }
 
+    @PostMapping("/codigo-recuperacion")
+    public java.util.Map<String, String> codigo(Authentication auth) {
+        return java.util.Map.of("codigo", usuarios.generarCodigo(auth));
+    }
+
+    @PostMapping("/restablecer")
+    public ResponseEntity<Void> restablecer(@Valid @RequestBody RestablecerRequest datos) {
+        usuarios.restablecer(datos);
+        return ResponseEntity.noContent().build();
+    }
+
     @GetMapping("/me")
     public UsuarioResponse actual(Authentication auth) {
         return usuarios.buscar(Long.valueOf(auth.getName()), auth);

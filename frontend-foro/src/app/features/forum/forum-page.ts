@@ -3,6 +3,7 @@ import { RouterLink } from '@angular/router';
 import { AuthService } from '../../core/services/auth.service';
 import { ForumService } from '../../core/services/forum.service';
 @Component({
+  providers: [ForumService],
   selector: 'app-forum-page',
   imports: [RouterLink],
   templateUrl: './forum-page.html',
@@ -10,6 +11,9 @@ import { ForumService } from '../../core/services/forum.service';
 })
 export class ForumPage {
   protected readonly forum = inject(ForumService);
+  ngOnInit() {
+    void this.forum.loadTopics();
+  }
   protected readonly category = signal('');
   protected readonly query = signal('');
   protected readonly auth = inject(AuthService);
@@ -24,7 +28,7 @@ export class ForumPage {
       );
   });
   protected categoryName(id: string): string {
-    return this.forum.categories.find((category) => category.id === id)?.name ?? '';
+    return this.forum.categories().find((category) => category.id === id)?.name ?? '';
   }
   protected reset(): void {
     this.query.set('');

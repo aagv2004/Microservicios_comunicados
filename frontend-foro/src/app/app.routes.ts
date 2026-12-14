@@ -27,9 +27,8 @@ export const routes: Routes = [
   },
   {
     path: 'restablecer',
-    loadComponent: loadAccount,
-    data: { mode: 'reset' },
-    title: 'Nueva contraseña | Nexo',
+    redirectTo: '/recuperar',
+    pathMatch: 'full',
   },
   {
     path: 'perfil',
@@ -64,6 +63,12 @@ export const routes: Routes = [
       import('./features/forum/moderation-page').then((module) => module.ModerationPage),
     canActivate: [adminGuard],
     title: 'Moderación | Nexo',
+  },
+  {
+    path: 'administracion',
+    canActivate: [adminGuard],
+    loadComponent: () => import('./features/admin/admin-page').then((module) => module.AdminPage),
+    title: 'Administración | Nexo',
   },
   { path: '**', redirectTo: '' },
 ];

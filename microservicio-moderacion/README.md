@@ -8,11 +8,11 @@ Moderación valida la identidad con `GET /api/auth/me` de Usuarios y exige rol A
 
 ## Configuración
 
-| Variable | Valor predeterminado |
-| --- | --- |
-| `SERVER_PORT` | `8083` |
+| Variable            | Valor predeterminado    |
+| ------------------- | ----------------------- |
+| `SERVER_PORT`       | `8083`                  |
 | `USUARIOS_BASE_URL` | `http://localhost:8081` |
-| `FORO_BASE_URL` | `http://localhost:8082` |
+| `FORO_BASE_URL`     | `http://localhost:8082` |
 
 Los servicios deben ser accesibles entre sí. En un despliegue público, las credenciales HTTP Basic requieren transporte HTTPS.
 

@@ -1,6 +1,6 @@
 # Nexo — Frontend del foro
 
-Aplicación Angular 21 con Bootstrap 5.3 y datos simulados en memoria.
+Aplicación Angular 21 con Bootstrap 5.3 con un panel administrativo conectado a Spring Boot. Las cuentas y los perfiles usan el servicio Usuarios. La portada, los temas, los comentarios y la moderación consumen los servicios Spring.
 
 ## Ejecutar
 
@@ -9,30 +9,37 @@ npm ci
 npm start
 ```
 
-Abrir `http://localhost:4200`. `npm run build` genera la compilación de producción y `npm test` ejecuta las pruebas de sesión y validadores.
+Abrir `http://localhost:4200`. `npm run build` genera la compilación de producción y `npm test` ejecuta las pruebas del frontend con Jasmine y Karma.
 
 ## Rutas
 
 | Ruta                     | Función                                                |
 | ------------------------ | ------------------------------------------------------ |
-| `/`                      | Categorías, búsqueda y conversaciones de ejemplo       |
+| `/`                      | Categorías, búsqueda y conversaciones de la base       |
 | `/ingresar`              | Inicio de sesión                                       |
 | `/registro`              | Registro de usuario                                    |
-| `/recuperar`             | Solicitud de recuperación simulada                     |
-| `/restablecer?token=...` | Restablecimiento mediante enlace temporal              |
+| `/recuperar`             | Recuperación mediante código de respaldo                     |
+| `/restablecer` | Redirección al formulario de recuperación              |
 | `/perfil`                | Edición de nombre, correo y biografía; requiere sesión |
 | `/temas/nuevo`           | Publicación de temas; requiere sesión                  |
 | `/temas/:id`             | Detalle público y comentarios                          |
 | `/temas/:id/editar`      | Edición exclusiva del autor                            |
 | `/moderacion`            | Bloqueo y restauración; requiere ADMIN                 |
+| `/administracion` | Gestión de usuarios y categorías mediante las APIs de Spring Boot |
 
-## Cuentas de demostración
+## Comprobar el panel administrativo
 
-- USUARIO: `usuario@nexo.demo`
-- ADMIN: `admin@nexo.demo`
-- Contraseña para ambas: `NexoDemo2026!`
+1. Para un esquema Oracle de la entrega anterior, aplicar `microservicio_usuarios/migraciones/s8_perfil_recuperacion.sql` en DUOC_USUARIOS. Agrega dos columnas opcionales. Para una instalación nueva, el script base ya incluye ambas.
+2. Arrancar Usuarios en 8081 y Foro en 8082. Con `npm start`, ingresar desde el menú general con una cuenta ADMIN y abrir **Administración del foro** en la cabecera.
+3. Crear una categoría de prueba. Volver a cargar la página e ingresar otra vez. La categoría debe reaparecer con los datos devueltos por `GET /api/categorias`. La pestaña Red del navegador permite comprobar el código 201 al crear y 200 al consultar.
+4. Probar la edición sobre esa categoría o sobre una cuenta de prueba. El panel muestra la respuesta de error si la API rechaza un cambio. Las eliminaciones piden confirmación.
+5. Para seguir el recorrido en el código, abrir `features/admin/admin-page.ts` (formulario y estado), `features/admin/admin-api.ts` (peticiones HTTP) y `proxy.conf.json` (servicio de destino). Ambos archivos TypeScript están bajo `src/app/`.
 
-El registro siempre crea usuarios de rol USUARIO. La edición de perfil no permite modificar el rol. Las cuentas, cambios y sesión existen solo en memoria; una recarga restaura los datos iniciales. No se almacenan contraseñas ni sesiones en localStorage o sessionStorage. La contraseña se deriva con PBKDF2 y una sal aleatoria dentro de esta simulación.
+## Comprobar cuenta, perfil y recuperación
+
+Registrar una cuenta desde Angular, editar nombre, correo y biografía, cerrar sesión y volver a ingresar usando el nuevo correo. El perfil debe recuperar los valores guardados. La sesión HTTP Basic permanece en memoria mientras la aplicación está abierta. Una recarga requiere autenticarse nuevamente.
+
+Desde el perfil, generar y guardar un código de respaldo antes de perder acceso. Una nueva emisión reemplaza el código previo. En **Olvidé mi contraseña**, introducir correo, código y nueva contraseña. El cambio consume el código. Al ingresar otra vez, se puede generar el siguiente. La base conserva únicamente el hash del código. Las cuentas existentes pueden habilitar su código desde el perfil.
 
 ## Validaciones
 
@@ -40,17 +47,15 @@ Nombre de 3 a 100 caracteres, correo válido de hasta 150 caracteres y comprobac
 
 Los formularios usan Reactive Forms y atributos HTML. Los errores aparecen al abandonar el campo o enviar el formulario. Las contraseñas pueden mostrarse u ocultarse. Se bloquea el envío repetido mientras una operación está en curso.
 
-La recuperación no envía correos: el enlace se presenta en la pantalla como simulación. Vence en 15 minutos, solo admite un uso y una nueva solicitud invalida el anterior. Este mecanismo local no representa autorización de un backend real.
-
 ## Estructura
 
-- `core/services/auth.service.ts`: cuentas y sesión simuladas.
-- `core/services/forum.service.ts`: categorías y temas de ejemplo.
+- `core/services/auth.service.ts`: consumo de la API de usuarios y sesión compartida.
+- `core/services/forum.service.ts`: lectura y escritura de conversaciones mediante HTTP.
 - `core/guards/session.guard.ts`: acceso al perfil.
 - `shared/forms`: campos compartidos y validadores.
 - `features/account`: formularios de cuenta cargados bajo demanda.
 - `features/forum`: portada, búsqueda y filtros.
-- `src/app/core/services/*.spec.ts`: pruebas TypeScript mediante Angular CLI y Vitest.
+- `src/app/**/*.spec.ts`: pruebas de servicios, formularios y navegación. Con `npm run test:coverage` se genera el informe local en `coverage/index.html` y el archivo `coverage/lcov.info` que importa SonarQube.
 
 ## Diseño responsive
 
@@ -69,3 +74,13 @@ Las reglas se verifican tanto al mostrar acciones y navegar como en los métodos
 ## Alcance
 
 El frontend funciona separado de las APIs. Los temas, comentarios y decisiones de moderación se mantienen en memoria y se reinician al recargar, junto con las cuentas. Cerrar sesión y volver a ingresar no elimina ese contenido. Los roles del navegador controlan la simulación; la autorización real pertenece a los microservicios.
+
+## Comprobar conversaciones y moderación (semana 8)
+
+Con Usuarios en 8081, Foro en 8082 y Moderación en 8083, iniciar Angular con `npm start`. Para actualizar un esquema de Foro de la entrega anterior, usar `microservicio_foro/migraciones/003_nombre_autor.sql` después de la migración 002. El nombre del autor se guarda al crear el contenido. Los registros anteriores conservan su ID de autor.
+
+1. El autor publica y vuelve a abrir el tema desde la portada. El ID de la URL procede del servicio Foro.
+2. Otra cuenta comenta. La búsqueda y la categoría filtran el listado público; el contador refleja los comentarios visibles.
+3. Una cuenta ADMIN abre Moderación, selecciona el comentario, indica el motivo y lo bloquea. Una nueva consulta pública del tema ya no muestra ese comentario.
+4. Bloquear también el tema. Desaparece de la portada; en su perfil, el autor puede leer el motivo. Restaurar el tema conserva el bloqueo individual del comentario. Restaurar el comentario lo vuelve a mostrar.
+5. En la pestaña Red se pueden seguir las lecturas públicas en `/api/vistas/portada`, el CRUD en `/api/temas` y `/api/comentarios`, y las decisiones enviadas a `/api/moderacion`. Los permisos se comprueban en Spring.

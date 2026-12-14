@@ -1,9 +1,15 @@
+@if (forum.loading()) {
+  <p role="status">Cargando datos del foro…</p>
+}
+@if (forum.loadError()) {
+  <p class="alert alert-danger" role="alert">{{ forum.loadError() }}</p>
+}
 <div class="conversation-shell mx-auto">
   <a routerLink="/" class="back-link d-inline-block mb-4">← Volver al foro</a>
-  @if (allowed()) {
+  @if (!forum.loading() && !forum.loadError() && allowed()) {
     <section class="conversation-card" aria-labelledby="editor-title">
       <p class="eyebrow">COMPARTE UNA IDEA</p>
-      <h1 id="editor-title">{{ editing ? 'Editar conversación' : 'Nueva conversación' }}</h1>
+      <h1 id="editor-title">{{ editing() ? 'Editar conversación' : 'Nueva conversación' }}</h1>
       <p class="text-secondary">Dale contexto a tu pregunta y elige dónde compartirla.</p>
       @if (error()) {
         <div class="alert alert-danger" role="alert">{{ error() }}</div>
@@ -40,7 +46,7 @@
             "
           >
             <option value="">Selecciona una categoría</option>
-            @for (category of forum.categories; track category.id) {
+            @for (category of forum.categories(); track category.id) {
               <option [value]="category.id">{{ category.name }}</option>
             }
           </select>
@@ -63,15 +69,16 @@
           >
         </div>
         <div class="d-flex flex-wrap gap-2">
-          <button class="btn btn-primary" type="submit">
-            {{ editing ? 'Guardar cambios' : 'Publicar conversación' }}</button
-          ><a class="btn btn-outline-secondary" [routerLink]="editing ? ['/temas', id] : ['/']"
+          <button class="btn btn-primary" type="submit" [disabled]="busy()">
+            {{ editing() ? 'Guardar cambios' : 'Publicar conversación' }}</button><a
+            class="btn btn-outline-secondary"
+            [routerLink]="editing() ? ['/temas', id()] : ['/']"
             >Cancelar</a
           >
         </div>
       </form>
     </section>
-  } @else {
+  } @else if (!forum.loading() && !forum.loadError()) {
     <div class="conversation-card">
       <h1>No puedes editar esta conversación</h1>
       <p>Solo su autor puede editarla mientras esté disponible.</p>

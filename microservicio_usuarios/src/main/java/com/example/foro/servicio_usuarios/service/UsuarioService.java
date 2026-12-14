@@ -2,6 +2,10 @@ package com.example.foro.servicio_usuarios.service;
 
 import java.nio.charset.StandardCharsets;
 import java.util.Locale;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.HexFormat;
+import java.util.UUID;
 
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -68,6 +72,7 @@ public class UsuarioService {
         }
         usuario.setNombre(datos.nombre().strip());
         usuario.setCorreo(correo);
+        if (datos.biografia() != null) usuario.setBiografia(datos.biografia().strip());
         return UsuarioResponse.de(repository.saveAndFlush(usuario));
     }
 
@@ -81,6 +86,7 @@ public class UsuarioService {
             throw new ApiException(HttpStatus.BAD_REQUEST, "La password actual es incorrecta");
         }
         usuario.setPasswordHash(codificarPassword(datos.passwordNueva()));
+        usuario.setRecuperacionHash(null);
         repository.saveAndFlush(usuario);
     }
 
@@ -94,6 +100,35 @@ public class UsuarioService {
         }
         repository.delete(usuario);
         repository.flush();
+    }
+
+    @Transactional
+    public String generarCodigo(Authentication auth) {
+        Usuario usuario = obtener(Long.valueOf(auth.getName()));
+        String codigo = UUID.randomUUID().toString();
+        usuario.setRecuperacionHash(hashCodigo(codigo));
+        repository.saveAndFlush(usuario);
+        return codigo;
+    }
+
+    @Transactional
+    public void restablecer(RestablecerRequest datos) {
+        var invalido = new ApiException(HttpStatus.BAD_REQUEST, "Correo o código de recuperación incorrecto");
+        Usuario usuario = repository.findByCorreo(normalizarCorreo(datos.correo())).orElseThrow(() -> invalido);
+        if (!hashCodigo(datos.codigo()).equals(usuario.getRecuperacionHash())) throw invalido;
+        usuario.setPasswordHash(codificarPassword(datos.passwordNueva()));
+        usuario.setRecuperacionHash(null);
+        // @Version impide consumir dos veces el mismo código en solicitudes concurrentes.
+        repository.saveAndFlush(usuario);
+    }
+
+    private static String hashCodigo(String codigo) {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
+                    .digest(codigo.getBytes(StandardCharsets.UTF_8)));
+        } catch (NoSuchAlgorithmException ex) {
+            throw new IllegalStateException(ex);
+        }
     }
 
     private Usuario obtener(Long id) {

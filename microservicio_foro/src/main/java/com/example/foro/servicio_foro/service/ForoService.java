@@ -117,6 +117,7 @@ public class ForoService {
         tema.setContenido(datos.contenido().strip());
         tema.setCategoria(categoria(datos.categoriaId()));
         tema.setAutorId(identidad.usuarioId());
+        tema.setAutorNombre(identidad.nombre());
         return TemaResponse.de(temas.saveAndFlush(tema));
     }
 
@@ -159,6 +160,7 @@ public class ForoService {
         comentario.setContenido(datos.contenido().strip());
         comentario.setTema(tema(temaId));
         comentario.setAutorId(identidad.usuarioId());
+        comentario.setAutorNombre(identidad.nombre());
         return ComentarioResponse.de(comentarios.saveAndFlush(comentario));
     }
 

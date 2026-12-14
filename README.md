@@ -4,7 +4,7 @@ Repositorio con frontend Angular y microservicios Spring Boot independientes.
 
 | Proyecto | Función | Puerto predeterminado |
 | --- | --- | --- |
-| `frontend-foro` | Interfaz Angular con datos simulados | 4200 |
+| `frontend-foro` | Interfaz Angular y panel administrativo conectado a APIs | 4200 |
 | `microservicio_usuarios` | Cuentas, autenticación y perfiles | 8081 |
 | `microservicio_foro` | Categorías, temas y comentarios | 8082 |
 | `microservicio-moderacion` | Bloqueo y restauración por ADMIN | 8083 |
@@ -44,7 +44,7 @@ npm test
 npm start
 ```
 
-Los README de cada proyecto detallan configuración y endpoints. El frontend de esta etapa no consume las APIs. Los archivos privados de configuración, Wallet, dependencias instaladas, logs y compilaciones están excluidos mediante `.gitignore`.
+Los README de cada proyecto detallan configuración y endpoints. Registro, ingreso, perfil y recuperación usan el servicio Usuarios. Para actualizar un esquema existente, aplicar `microservicio_usuarios/migraciones/s8_perfil_recuperacion.sql`. La ruta Angular `/administracion` consume las APIs de Usuarios y Foro. Los archivos privados de configuración, Wallet, dependencias instaladas, logs y compilaciones están excluidos mediante `.gitignore`.
 
 ## Docker local
 
@@ -81,7 +81,7 @@ Los puertos se publican solo en la interfaz local. Pueden cambiarse mediante las
 
 El perfil `container` configura el puerto interno y las direcciones de otros servicios. Usuarios y Foro importan sus propiedades desde `/run/secrets/oracle.properties`; el Wallet se monta en `/opt/oracle/wallet` en modo lectura. Las imágenes no contienen esos archivos. La base de datos continúa en Oracle Cloud y debe estar disponible. Los perfiles locales y sus puertos se conservan.
 
-Las comprobaciones de salud de los servicios Java verifican que el puerto interno esté abierto; no sustituyen una operación de lectura/escritura contra Oracle. Para probar las APIs desde Windows, usar las direcciones publicadas. El frontend mantiene los datos simulados y funciona separado de las APIs. Nginx resuelve las rutas Angular mediante `index.html`, incluidas las aperturas directas de `/ingresar`, `/perfil` y `/temas/1`.
+Las comprobaciones de salud de los servicios Java verifican que el puerto interno esté abierto; no sustituyen una operación de lectura/escritura contra Oracle. Para probar las APIs desde Windows, usar las direcciones publicadas. Las conversaciones y los comentarios consumen Foro; las decisiones administrativas pasan por Moderación. En un esquema Foro existente, aplicar la migración aditiva `microservicio_foro/migraciones/003_nombre_autor.sql` después de la 002. Nginx resuelve las rutas Angular mediante `index.html`, incluidas las aperturas directas de `/ingresar`, `/perfil` y `/temas/1`.
 
 Consultar registros y detener exclusivamente este proyecto:
 

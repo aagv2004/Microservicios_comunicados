@@ -49,7 +49,9 @@
                 "input": "public"
               }
             ],
-            "styles": ["src/styles.css"]
+            "styles": [
+              "src/styles.css"
+            ]
           },
           "configurations": {
             "production": {
@@ -87,15 +89,20 @@
           },
           "defaultConfiguration": "development",
           "options": {
+            "proxyConfig": "proxy.conf.json",
             "prebundle": {
-              "exclude": ["@angular/common"]
+              "exclude": [
+                "@angular/common"
+              ]
             }
           }
         },
         "test": {
           "builder": "@angular/build:unit-test",
           "options": {
-            "tsConfig": "tsconfig.spec.json"
+            "tsConfig": "tsconfig.spec.json",
+            "runner": "karma",
+            "runnerConfig": "karma.conf.cjs"
           }
         }
       }

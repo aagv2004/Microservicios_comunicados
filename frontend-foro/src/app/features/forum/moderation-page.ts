@@ -3,10 +3,11 @@ import { DOCUMENT } from '@angular/common';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { FormBuilder, ReactiveFormsModule } from '@angular/forms';
 import { ForumService } from '../../core/services/forum.service';
-import { AuthService } from '../../core/services/auth.service';
+import { AuthService, accountError } from '../../core/services/auth.service';
 import { ModerationItem } from '../../core/models/forum';
 import { trimmedLength } from './forum.validators';
 @Component({
+  providers: [ForumService],
   selector: 'app-moderation-page',
   imports: [RouterLink, ReactiveFormsModule],
   templateUrl: './moderation-page.html',
@@ -35,8 +36,11 @@ export class ModerationPage {
   protected readonly error = signal('');
   protected readonly message = signal('');
   protected readonly form = this.fb.group({ reason: ['', trimmedLength(1, 500)] });
-  constructor() {
-    const route = inject(ActivatedRoute, { optional: true });
+  private readonly route = inject(ActivatedRoute);
+  protected readonly busy = signal(false);
+  async ngOnInit() {
+    await this.forum.loadQueue();
+    const route = this.route;
     const params = route?.snapshot.queryParamMap;
     const type = params?.get('tipo');
     const id = Number(params?.get('id'));
@@ -74,18 +78,23 @@ export class ModerationPage {
     this.selected.set(null);
   }
 
-  protected submit(): void {
+  protected async submit() {
+    if (this.busy()) return;
     this.form.markAllAsTouched();
     if (this.form.invalid) return;
     const item = this.selected();
     if (!item) return;
+    this.busy.set(true);
     try {
-      this.forum.moderate(item.type, item.id, !item.blocked, this.form.getRawValue().reason);
+      await this.forum.moderate(item.type, item.id, !item.blocked, this.form.getRawValue().reason);
       this.message.set(item.blocked ? 'Contenido restaurado.' : 'Contenido bloqueado.');
       this.cancel();
+      await this.forum.loadQueue();
       this.error.set('');
     } catch (error) {
-      this.error.set(error instanceof Error ? error.message : 'No se pudo moderar el contenido.');
+      this.error.set(accountError(error));
+    } finally {
+      this.busy.set(false);
     }
   }
 }

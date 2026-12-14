@@ -215,6 +215,35 @@ class ServicioUsuariosApplicationTests {
         assertThat(enviar("POST", "/api/usuarios/" + usuarioId, Map.of(), admin).statusCode()).isEqualTo(405);
     }
 
+    @Test
+    void perfilPersisteYActualizacionAdministrativaConservaBiografia() throws Exception {
+        String ruta = "/api/usuarios/" + usuarioId;
+        assertThat(enviar("PUT", ruta, Map.of("nombre", "Ale", "correo", "usuario1@foro.test",
+                "biografia", "Desarrollo de software"), credenciales("usuario1@foro.test")).statusCode()).isEqualTo(200);
+        var editado = enviar("PUT", ruta, actualizar("usuario1@foro.test"), credenciales("admin@foro.test"));
+        assertThat(json(editado).get("biografia").asText()).isEqualTo("Desarrollo de software");
+        assertThat(json(enviar("GET", "/api/auth/me", null, credenciales("usuario1@foro.test")))
+                .get("biografia").asText()).isEqualTo("Desarrollo de software");
+    }
+
+    @Test
+    void recuperacionExigeIdentidadParaEmitirCodigoYPermiteUnSoloUso() throws Exception {
+        String emitir = "/api/auth/codigo-recuperacion";
+        String reset = "/api/auth/restablecer";
+        String correo = "usuario1@foro.test";
+        assertThat(enviar("POST", emitir, null, null).statusCode()).isEqualTo(401);
+        String anterior = json(enviar("POST", emitir, null, credenciales(correo))).get("codigo").asText();
+        String codigo = json(enviar("POST", emitir, null, credenciales(correo))).get("codigo").asText();
+        assertThat(repository.findById(usuarioId).orElseThrow().getRecuperacionHash()).isNotEqualTo(codigo);
+        assertThat(enviar("POST", reset, Map.of("correo", correo, "codigo", anterior, "passwordNueva", NUEVA_PASSWORD), null)
+                .statusCode()).isEqualTo(400);
+        var datos = Map.of("correo", correo, "codigo", codigo, "passwordNueva", NUEVA_PASSWORD);
+        assertThat(enviar("POST", reset, datos, null).statusCode()).isEqualTo(204);
+        assertThat(enviar("POST", reset, datos, null).statusCode()).isEqualTo(400);
+        assertThat(enviar("POST", "/api/auth/login", loginDatos(correo, PASSWORD), null).statusCode()).isEqualTo(401);
+        assertThat(enviar("POST", "/api/auth/login", loginDatos(correo, NUEVA_PASSWORD), null).statusCode()).isEqualTo(200);
+    }
+
     private Long crear(String correo, Rol rol, String hash) {
         var usuario = new Usuario();
         usuario.setNombre("Cuenta de prueba");

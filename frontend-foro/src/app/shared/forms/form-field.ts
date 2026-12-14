@@ -3,6 +3,7 @@ import { FormControl, ReactiveFormsModule } from '@angular/forms';
 
 @Component({
   selector: 'app-form-field',
+  host: { '[attr.id]': 'null' },
   imports: [ReactiveFormsModule],
   template: `
     <div class="mb-3">

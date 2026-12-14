@@ -1,3 +1,9 @@
+@if (forum.loading()) {
+  <p role="status">Cargando datos del foro…</p>
+}
+@if (forum.loadError()) {
+  <p class="alert alert-danger" role="alert">{{ forum.loadError() }}</p>
+}
 <div class="conversation-shell mx-auto">
   <a routerLink="/" class="back-link d-inline-block mb-4">← Volver al foro</a>
   @if (error()) {
@@ -85,7 +91,8 @@
                 </p>
               }
               <div class="d-flex gap-2">
-                <button class="btn btn-primary btn-sm" type="submit">Guardar</button
+                <button class="btn btn-primary btn-sm" type="submit" [disabled]="busy()">
+                  Guardar</button
                 ><button
                   class="btn btn-outline-secondary btn-sm"
                   type="button"
@@ -151,7 +158,9 @@
               El comentario no puede estar vacío ni contener solo espacios.
             </p>
           }
-          <button class="btn btn-primary d-block mt-3" type="submit">Publicar comentario</button>
+          <button class="btn btn-primary d-block mt-3" type="submit" [disabled]="busy()">
+            Publicar comentario
+          </button>
         </form>
       } @else {
         <div class="conversation-card mt-4">
@@ -159,7 +168,7 @@
         </div>
       }
     </section>
-  } @else {
+  } @else if (!forum.loading() && !forum.loadError()) {
     <section class="conversation-card">
       <h1>Conversación no disponible</h1>
       <p>El tema no existe o está fuera de la vista pública.</p>

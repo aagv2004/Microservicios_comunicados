@@ -1,0 +1,105 @@
+<h1>Administración del foro</h1>
+@if (error()) {
+  <p role="alert" class="alert alert-danger">{{ error() }}</p>
+}
+@if (message()) {
+  <p role="status" class="alert alert-success">{{ message() }}</p>
+}
+<fieldset [disabled]="busy()">
+  <div class="d-flex flex-wrap gap-2 mb-4">
+    <button class="btn btn-outline-secondary" (click)="refresh(page())">Actualizar listas</button>
+  </div>
+  <div class="row g-4">
+    <section class="col-12 col-md-6 col-xl-7">
+      <h2>Usuarios</h2>
+      <ul class="list-group mb-3">
+        @for (item of users(); track item.id) {
+          <li class="list-group-item">
+            <strong>{{ item.nombre }}</strong> · {{ item.rol }}<br />{{ item.correo }}
+            <div class="mt-2 d-flex gap-2">
+              <button class="btn btn-sm btn-outline-secondary" (click)="editUser(item)">
+                Editar
+              </button>
+              @if (item.rol !== 'ADMIN') {
+                <button
+                  class="btn btn-sm btn-outline-danger"
+                  (click)="remove('usuarios', item.id, item.nombre)"
+                >
+                  Eliminar
+                </button>
+              }
+            </div>
+          </li>
+        }
+      </ul>
+      @if (pages() > 1) {
+        <div class="mb-2">
+          Página {{ page() + 1 }} de {{ pages() }}
+          <button
+            class="btn btn-sm btn-light"
+            [disabled]="page() === 0"
+            (click)="refresh(page() - 1)"
+          >
+            Anterior
+          </button>
+          <button
+            class="btn btn-sm btn-light"
+            [disabled]="page() + 1 >= pages()"
+            (click)="refresh(page() + 1)"
+          >
+            Siguiente
+          </button>
+        </div>
+      }
+      @if (editingUser() !== null) {
+        <form [formGroup]="userForm" (ngSubmit)="saveUser()">
+          <label class="d-block mb-2"
+            >Nombre <input class="form-control" formControlName="name" maxlength="100"
+          /></label>
+          <label class="d-block mb-2"
+            >Correo
+            <input class="form-control" formControlName="email" type="email" maxlength="150"
+          /></label>
+          <button class="btn btn-primary" [disabled]="userForm.invalid">Guardar usuario</button>
+          <button type="button" class="btn btn-light" (click)="editingUser.set(null)">
+            Cancelar
+          </button>
+        </form>
+      }
+    </section>
+    <section class="col-12 col-md-6 col-xl-5">
+      <h2>Categorías</h2>
+      <ul class="list-group mb-3">
+        @for (item of categories(); track item.id) {
+          <li class="list-group-item">
+            <strong>{{ item.nombre }}</strong>
+            <p>{{ item.descripcion }}</p>
+            <button class="btn btn-sm btn-outline-secondary me-2" (click)="editCategory(item)">
+              Editar
+            </button>
+            <button
+              class="btn btn-sm btn-outline-danger"
+              (click)="remove('categorias', item.id, item.nombre)"
+            >
+              Eliminar
+            </button>
+          </li>
+        }
+      </ul>
+      <form [formGroup]="categoryForm" (ngSubmit)="saveCategory()">
+        <h3>{{ editingCategory() === null ? 'Nueva categoría' : 'Editar categoría' }}</h3>
+        <label class="d-block mb-2"
+          >Nombre <input class="form-control" formControlName="name" maxlength="60"
+        /></label>
+        <label class="d-block mb-2"
+          >Descripción
+          <textarea class="form-control" formControlName="description" maxlength="250"></textarea>
+        </label>
+        <button class="btn btn-primary" [disabled]="categoryForm.invalid">Guardar categoría</button>
+        @if (editingCategory() !== null) {
+          <button type="button" class="btn btn-light" (click)="editCategory(null)">Cancelar</button>
+        }
+      </form>
+    </section>
+  </div>
+</fieldset>
