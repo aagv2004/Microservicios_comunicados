@@ -101,43 +101,97 @@
       </form>
     </dialog>
   }
-  <p class="field-hint" aria-live="polite">{{ items().length }} elementos</p>
-  @for (item of items(); track item.type + item.id) {
-    <article class="conversation-card mb-3">
-      <div class="d-flex flex-wrap justify-content-between align-items-start gap-3">
-        <div class="moderation-copy">
-          <span class="content-meta"
-            >{{ item.type === 'topic' ? 'Tema' : 'Comentario' }} · {{ item.author }}</span
-          >
-          <h2 class="moderation-preview mt-2">{{ item.title }}</h2>
-          <span class="status-tag" [class.blocked]="item.blocked">{{
-            item.blocked ? 'Bloqueado' : 'Sin bloqueo individual'
-          }}</span>
-          @if (item.parentBlocked) {
-            <p class="text-secondary small mt-2 mb-0">
-              Oculto porque la conversación está bloqueada.
-            </p>
+  <p class="field-hint" aria-live="polite">
+    {{ groups().length }} conversaciones · {{ items().length }} elementos
+  </p>
+  @for (group of groups(); track group.topicId) {
+    @let expanded = expandedTopicId() === group.topicId;
+    <article class="moderation-group">
+      <h2 class="m-0">
+        <button
+          type="button"
+          class="moderation-toggle"
+          [attr.aria-expanded]="expanded"
+          [attr.aria-controls]="'moderation-topic-' + group.topicId"
+          (click)="expandedTopicId.set(expanded ? null : group.topicId)"
+        >
+          <span class="moderation-heading">
+            <span class="moderation-topic-title">{{
+              group.topic?.title || 'Tema #' + group.topicId
+            }}</span>
+            <span class="content-meta">
+              {{ group.comments.length }}
+              {{ group.comments.length === 1 ? 'comentario' : 'comentarios' }}
+              @if (group.topic?.blocked) {
+                · Tema bloqueado
+              }
+            </span>
+          </span>
+          <span class="moderation-chevron" aria-hidden="true"></span>
+        </button>
+      </h2>
+      <div
+        class="moderation-group-content"
+        [id]="'moderation-topic-' + group.topicId"
+        [hidden]="!expanded"
+      >
+        @if (expanded) {
+          @if (group.topic; as topic) {
+            <div class="moderation-topic-bar">
+              <div>
+                <span class="content-meta">Tema de {{ topic.author }}</span>
+                @if (group.showTopic && topic.reason) {
+                  <p class="small mb-0 content-body">Último motivo: {{ topic.reason }}</p>
+                }
+              </div>
+              <div class="d-flex flex-wrap gap-2">
+                @if (group.showTopic) {
+                  <ng-container
+                    *ngTemplateOutlet="moderationAction; context: { $implicit: topic }"
+                  />
+                }
+                @if (!topic.blocked) {
+                  <a
+                    class="btn btn-outline-secondary btn-sm"
+                    [routerLink]="['/temas', group.topicId]"
+                  >
+                    Ver conversación
+                  </a>
+                }
+              </div>
+            </div>
           }
-          @if (item.reason) {
-            <p class="small mt-2 mb-0 content-body">Último motivo: {{ item.reason }}</p>
+          @if (group.comments.length) {
+            <ul class="moderation-comments">
+              @for (comment of group.comments; track comment.id) {
+                <li class="moderation-comment">
+                  <div class="moderation-copy">
+                    <span class="content-meta">{{ comment.author }}</span>
+                    <p class="moderation-preview my-1">{{ comment.title }}</p>
+                    <span class="status-tag" [class.blocked]="comment.blocked">
+                      {{ comment.blocked ? 'Bloqueado' : 'Sin bloqueo individual' }}
+                    </span>
+                    @if (comment.parentBlocked) {
+                      <p class="text-secondary small mt-2 mb-0">
+                        Oculto porque el tema está bloqueado.
+                      </p>
+                    }
+                    @if (comment.reason) {
+                      <p class="small mt-2 mb-0 content-body">
+                        Último motivo: {{ comment.reason }}
+                      </p>
+                    }
+                  </div>
+                  <ng-container
+                    *ngTemplateOutlet="moderationAction; context: { $implicit: comment }"
+                  />
+                </li>
+              }
+            </ul>
+          } @else if (type() !== 'topic') {
+            <p class="text-secondary small mb-0">No hay comentarios para este filtro.</p>
           }
-        </div>
-        <div class="d-flex flex-wrap gap-2">
-          <button
-            type="button"
-            class="btn btn-sm"
-            [class.btn-outline-danger]="!item.blocked"
-            [class.btn-outline-success]="item.blocked"
-            (click)="select(item)"
-          >
-            {{ item.blocked ? 'Restaurar' : 'Bloquear' }}
-          </button>
-          @if (!item.blocked && !item.parentBlocked) {
-            <a class="btn btn-outline-secondary btn-sm" [routerLink]="['/temas', item.topicId]"
-              >Ver conversación</a
-            >
-          }
-        </div>
+        }
       </div>
     </article>
   } @empty {
@@ -146,3 +200,15 @@
     }
   }
 </div>
+
+<ng-template #moderationAction let-item>
+  <button
+    type="button"
+    class="btn btn-sm"
+    [class.btn-outline-danger]="!item.blocked"
+    [class.btn-outline-success]="item.blocked"
+    (click)="select(item)"
+  >
+    {{ item.blocked ? 'Restaurar' : 'Bloquear' }}
+  </button>
+</ng-template>

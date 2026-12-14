@@ -9,7 +9,9 @@
     >
       @if (auth.user(); as user) {
         @if (user.rol === 'ADMIN') {
-          <a routerLink="/administracion">Administración del foro</a>
+          <a routerLink="/administracion" class="btn btn-outline-secondary btn-sm"
+            >Administración del foro</a
+          >
           <a routerLink="/moderacion" class="btn btn-outline-secondary btn-sm">Moderación</a>
         }
         <a routerLink="/perfil" class="nav-profile"

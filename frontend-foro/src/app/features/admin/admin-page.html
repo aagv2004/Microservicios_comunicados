@@ -1,27 +1,68 @@
-<h1>Administración del foro</h1>
+<div class="admin-heading">
+  <h1>Administración del foro</h1>
+  <button
+    type="button"
+    class="btn btn-outline-secondary btn-sm"
+    [disabled]="busy()"
+    (click)="refresh(page())"
+  >
+    Actualizar listas
+  </button>
+</div>
 @if (error()) {
   <p role="alert" class="alert alert-danger">{{ error() }}</p>
 }
 @if (message()) {
   <p role="status" class="alert alert-success">{{ message() }}</p>
 }
-<fieldset [disabled]="busy()">
-  <div class="d-flex flex-wrap gap-2 mb-4">
-    <button class="btn btn-outline-secondary" (click)="refresh(page())">Actualizar listas</button>
-  </div>
-  <div class="row g-4">
-    <section class="col-12 col-md-6 col-xl-7">
-      <h2>Usuarios</h2>
-      <ul class="list-group mb-3">
+<fieldset class="row g-3" [disabled]="busy()" [attr.aria-busy]="busy()">
+  <section class="col-12 col-lg-7" aria-labelledby="admin-users">
+    <div class="admin-panel">
+      <h2 id="admin-users">Usuarios</h2>
+      @if (editingUser() !== null) {
+        <form class="admin-form" [formGroup]="userForm" (ngSubmit)="saveUser()">
+          <h3>Editar usuario</h3>
+          <label class="form-label d-block">
+            Nombre
+            <input class="form-control" formControlName="name" maxlength="100" />
+          </label>
+          <label class="form-label d-block">
+            Correo
+            <input class="form-control" formControlName="email" type="email" maxlength="150" />
+          </label>
+          <div class="admin-actions">
+            <button type="submit" class="btn btn-primary btn-sm" [disabled]="userForm.invalid">
+              Guardar usuario
+            </button>
+            <button type="button" class="btn btn-light btn-sm" (click)="editingUser.set(null)">
+              Cancelar
+            </button>
+          </div>
+        </form>
+      }
+      <ul class="admin-list">
         @for (item of users(); track item.id) {
-          <li class="list-group-item">
-            <strong>{{ item.nombre }}</strong> · {{ item.rol }}<br />{{ item.correo }}
-            <div class="mt-2 d-flex gap-2">
-              <button class="btn btn-sm btn-outline-secondary" (click)="editUser(item)">
+          <li class="admin-row">
+            <div class="admin-record">
+              <div class="admin-identity">
+                <strong>{{ item.nombre }}</strong>
+                <span class="admin-role" [class.admin-role-privileged]="item.rol === 'ADMIN'">
+                  {{ item.rol === 'ADMIN' ? 'Admin' : 'Usuario' }}
+                </span>
+              </div>
+              <span class="admin-detail">{{ item.correo }}</span>
+            </div>
+            <div class="admin-actions">
+              <button
+                type="button"
+                class="btn btn-sm btn-outline-secondary"
+                (click)="editUser(item)"
+              >
                 Editar
               </button>
               @if (item.rol !== 'ADMIN') {
                 <button
+                  type="button"
                   class="btn btn-sm btn-outline-danger"
                   (click)="remove('usuarios', item.id, item.nombre)"
                 >
@@ -30,76 +71,96 @@
               }
             </div>
           </li>
+        } @empty {
+          @if (!busy() && !error()) {
+            <li class="admin-empty">No hay usuarios para mostrar.</li>
+          }
         }
       </ul>
       @if (pages() > 1) {
-        <div class="mb-2">
-          Página {{ page() + 1 }} de {{ pages() }}
-          <button
-            class="btn btn-sm btn-light"
-            [disabled]="page() === 0"
-            (click)="refresh(page() - 1)"
-          >
-            Anterior
-          </button>
-          <button
-            class="btn btn-sm btn-light"
-            [disabled]="page() + 1 >= pages()"
-            (click)="refresh(page() + 1)"
-          >
-            Siguiente
-          </button>
-        </div>
-      }
-      @if (editingUser() !== null) {
-        <form [formGroup]="userForm" (ngSubmit)="saveUser()">
-          <label class="d-block mb-2"
-            >Nombre <input class="form-control" formControlName="name" maxlength="100"
-          /></label>
-          <label class="d-block mb-2"
-            >Correo
-            <input class="form-control" formControlName="email" type="email" maxlength="150"
-          /></label>
-          <button class="btn btn-primary" [disabled]="userForm.invalid">Guardar usuario</button>
-          <button type="button" class="btn btn-light" (click)="editingUser.set(null)">
-            Cancelar
-          </button>
-        </form>
-      }
-    </section>
-    <section class="col-12 col-md-6 col-xl-5">
-      <h2>Categorías</h2>
-      <ul class="list-group mb-3">
-        @for (item of categories(); track item.id) {
-          <li class="list-group-item">
-            <strong>{{ item.nombre }}</strong>
-            <p>{{ item.descripcion }}</p>
-            <button class="btn btn-sm btn-outline-secondary me-2" (click)="editCategory(item)">
-              Editar
+        <div class="admin-pagination">
+          <span>Página {{ page() + 1 }} de {{ pages() }}</span>
+          <div class="admin-actions">
+            <button
+              type="button"
+              class="btn btn-sm btn-light"
+              [disabled]="page() === 0"
+              (click)="refresh(page() - 1)"
+            >
+              Anterior
             </button>
             <button
-              class="btn btn-sm btn-outline-danger"
-              (click)="remove('categorias', item.id, item.nombre)"
+              type="button"
+              class="btn btn-sm btn-light"
+              [disabled]="page() + 1 >= pages()"
+              (click)="refresh(page() + 1)"
             >
-              Eliminar
+              Siguiente
             </button>
+          </div>
+        </div>
+      }
+    </div>
+  </section>
+  <section class="col-12 col-lg-5" aria-labelledby="admin-categories">
+    <div class="admin-panel">
+      <h2 id="admin-categories">Categorías</h2>
+      <form class="admin-form" [formGroup]="categoryForm" (ngSubmit)="saveCategory()">
+        <h3>{{ editingCategory() === null ? 'Nueva categoría' : 'Editar categoría' }}</h3>
+        <label class="form-label d-block">
+          Nombre
+          <input class="form-control" formControlName="name" maxlength="60" />
+        </label>
+        <label class="form-label d-block">
+          Descripción
+          <textarea
+            class="form-control"
+            formControlName="description"
+            maxlength="250"
+            rows="2"
+          ></textarea>
+        </label>
+        <div class="admin-actions">
+          <button type="submit" class="btn btn-primary btn-sm" [disabled]="categoryForm.invalid">
+            Guardar categoría
+          </button>
+          @if (editingCategory() !== null) {
+            <button type="button" class="btn btn-light btn-sm" (click)="editCategory(null)">
+              Cancelar
+            </button>
+          }
+        </div>
+      </form>
+      <ul class="admin-list">
+        @for (item of categories(); track item.id) {
+          <li class="admin-row">
+            <div class="admin-record">
+              <strong>{{ item.nombre }}</strong>
+              <p class="admin-detail mb-0">{{ item.descripcion }}</p>
+            </div>
+            <div class="admin-actions">
+              <button
+                type="button"
+                class="btn btn-sm btn-outline-secondary"
+                (click)="editCategory(item)"
+              >
+                Editar
+              </button>
+              <button
+                type="button"
+                class="btn btn-sm btn-outline-danger"
+                (click)="remove('categorias', item.id, item.nombre)"
+              >
+                Eliminar
+              </button>
+            </div>
           </li>
+        } @empty {
+          @if (!busy() && !error()) {
+            <li class="admin-empty">Aún no hay categorías.</li>
+          }
         }
       </ul>
-      <form [formGroup]="categoryForm" (ngSubmit)="saveCategory()">
-        <h3>{{ editingCategory() === null ? 'Nueva categoría' : 'Editar categoría' }}</h3>
-        <label class="d-block mb-2"
-          >Nombre <input class="form-control" formControlName="name" maxlength="60"
-        /></label>
-        <label class="d-block mb-2"
-          >Descripción
-          <textarea class="form-control" formControlName="description" maxlength="250"></textarea>
-        </label>
-        <button class="btn btn-primary" [disabled]="categoryForm.invalid">Guardar categoría</button>
-        @if (editingCategory() !== null) {
-          <button type="button" class="btn btn-light" (click)="editCategory(null)">Cancelar</button>
-        }
-      </form>
-    </section>
-  </div>
+    </div>
+  </section>
 </fieldset>

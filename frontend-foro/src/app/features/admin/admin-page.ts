@@ -8,6 +8,7 @@ import { AdminApi, AdminCategory, AdminUser } from './admin-api';
   imports: [ReactiveFormsModule],
   providers: [AdminApi],
   templateUrl: './admin-page.html',
+  styleUrl: './admin-page.css',
 })
 export class AdminPage {
   private readonly api = inject(AdminApi);

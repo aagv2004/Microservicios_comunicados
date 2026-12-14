@@ -2,7 +2,8 @@
   "$schema": "./node_modules/@angular/cli/lib/config/schema.json",
   "version": 1,
   "cli": {
-    "packageManager": "npm"
+    "packageManager": "npm",
+    "analytics": "11d35c11-3bce-4beb-9519-199cdbc2f643"
   },
   "newProjectRoot": "projects",
   "projects": {
@@ -90,11 +91,7 @@
           "defaultConfiguration": "development",
           "options": {
             "proxyConfig": "proxy.conf.json",
-            "prebundle": {
-              "exclude": [
-                "@angular/common"
-              ]
-            }
+              "prebundle": false
           }
         },
         "test": {

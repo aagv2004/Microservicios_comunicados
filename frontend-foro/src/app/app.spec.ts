@@ -196,6 +196,39 @@ describe('Navegación del foro', () => {
     expect(host.textContent).toContain('Contenido eliminado');
   });
 
+  it('agrupa los comentarios por tema y mantiene el título cuando se filtran', async () => {
+    current.set(admin);
+    const shared = { author: 'Ana', blocked: false, reason: '', parentBlocked: false };
+    spyOn(ForumService.prototype, 'loadQueue').and.callFake(async function (this: ForumService) {
+      this.moderationItems.set([
+        { ...shared, type: 'topic', id: 8, topicId: 8, title: 'Música' },
+        { ...shared, type: 'topic', id: 9, topicId: 9, title: 'Cine' },
+        { ...shared, type: 'comment', id: 11, topicId: 8, title: 'Un disco' },
+        { ...shared, type: 'comment', id: 12, topicId: 9, title: 'Una película' },
+      ]);
+    });
+
+    await visit('/moderacion');
+    const music = element('#moderation-topic-8');
+    const cinema = element('#moderation-topic-9');
+    expect(music.hidden).toBe(true);
+    element('button[aria-controls="moderation-topic-8"]').click();
+    await render();
+    expect(music.textContent).toContain('Un disco');
+    expect(music.textContent).not.toContain('Una película');
+    element('button[aria-controls="moderation-topic-9"]').click();
+    await render();
+    expect(music.hidden).toBe(true);
+    expect(cinema.textContent).toContain('Una película');
+
+    const filter = element<HTMLSelectElement>('#moderation-type');
+    filter.value = 'comment';
+    filter.dispatchEvent(new Event('change'));
+    await render();
+    expect(element('button[aria-controls="moderation-topic-9"]').textContent).toContain('Cine');
+    expect(cinema.querySelector('.moderation-topic-bar button')).toBeNull();
+  });
+
   it('abre la decisión enlazada, exige un motivo y restaura el comentario bloqueado', async () => {
     current.set(admin);
     spyOn(ForumService.prototype, 'loadQueue').and.callFake(async function (this: ForumService) {
