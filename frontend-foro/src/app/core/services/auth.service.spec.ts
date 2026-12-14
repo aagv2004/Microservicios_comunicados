@@ -28,11 +28,14 @@ describe('auth.service', () => {
     http = TestBed.inject(HttpTestingController);
     service = TestBed.inject(AuthService);
   });
-  afterEach(() => http.verify());
+  afterEach(() => {
+    sessionStorage.removeItem('nexo.session');
+    http.verify();
+  });
 
   async function login() {
     const attempt = service.login(account.correo, password);
-    http.expectOne('/api/auth/login').flush({ usuario: account });
+    http.expectOne('/api/auth/login').flush({ usuario: account }, { headers: { 'X-Session-Token': 'token-demo' } });
     await attempt;
   }
 
@@ -40,7 +43,7 @@ describe('auth.service', () => {
     const registering = service.register(' Ale ', ' ALE@EXAMPLE.TEST ', password);
     const req = http.expectOne('/api/auth/registro');
     expect(req.request.body).toEqual({ nombre: 'Ale', correo: account.correo, password });
-    req.flush(account);
+    req.flush(account, { headers: { 'X-Session-Token': 'token-demo' } });
     await registering;
     expect(service.user()).toEqual(
       jasmine.objectContaining({ id: '4', biografia: '', rol: 'USUARIO' }),
@@ -57,21 +60,22 @@ describe('auth.service', () => {
     const saving = service.updateProfile('Ale', 'nuevo@example.test', 'Perfil');
     const req = http.expectOne('/api/usuarios/4');
     expect(req.request.headers.get('Authorization')).toBe(
-      'Basic ' + btoa(account.correo + ':' + password),
+      'Bearer token-demo',
     );
     req.flush({ ...account, correo: 'nuevo@example.test', biografia: 'Perfil' });
     await saving;
     expect(service.user()?.biografia).toBe('Perfil');
     expect(service.options.headers.Authorization).toBe(
-      'Basic ' + btoa('nuevo@example.test:' + password),
+      'Bearer token-demo',
     );
     service.logout();
+    http.expectOne('/api/auth/logout').flush(null);
     expect(() => service.options).toThrowError(/sesión/);
   });
   it('descarta una respuesta de login que llega después del cierre de sesión', async () => {
     const attempt = service.login(account.correo, password);
     service.logout();
-    http.expectOne('/api/auth/login').flush({ usuario: account });
+    http.expectOne('/api/auth/login').flush({ usuario: account }, { headers: { 'X-Session-Token': 'token-demo' } });
     await attempt;
     expect(service.user()).toBeNull();
   });
@@ -92,6 +96,7 @@ describe('auth.service', () => {
     });
     change.flush(null);
     await reset;
+    http.expectOne('/api/auth/logout').flush(null);
     expect(service.user()).toBeNull();
   });
   it('valida cada regla de contraseña', () => {

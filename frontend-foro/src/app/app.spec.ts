@@ -35,6 +35,7 @@ describe('Navegación del foro', () => {
   };
   const auth = {
     user: current,
+    restoreSession: () => Promise.resolve(),
     logout: () => current.set(null),
     register: jasmine.createSpy(),
     login: jasmine.createSpy(),

@@ -47,14 +47,15 @@ public class SecurityConfig {
     }
 
     @Bean
-    SecurityFilterChain securityFilterChain(HttpSecurity http, AuthenticationManager manager) throws Exception {
+    SecurityFilterChain securityFilterChain(HttpSecurity http, AuthenticationManager manager,
+            com.example.foro.servicio_usuarios.security.Sesiones sesiones) throws Exception {
         return http
-                // La API recibe credenciales por peticion y no mantiene una sesion por cookies.
                 .csrf(csrf -> csrf.disable())
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authenticationManager(manager)
+                .addFilterBefore(sesiones.filtro(), org.springframework.security.web.authentication.www.BasicAuthenticationFilter.class)
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers(HttpMethod.POST, "/api/auth/registro", "/api/auth/login", "/api/auth/restablecer").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/auth/registro", "/api/auth/login", "/api/auth/restablecer", "/api/auth/logout").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/auth/codigo-recuperacion").authenticated()
                         .requestMatchers(HttpMethod.GET, "/api/usuarios").hasRole("ADMIN")
                         .requestMatchers("/api/usuarios/**", "/api/auth/me").authenticated()

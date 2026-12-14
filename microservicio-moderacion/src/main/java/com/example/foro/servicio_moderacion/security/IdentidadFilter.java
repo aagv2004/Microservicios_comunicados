@@ -38,16 +38,20 @@ public class IdentidadFilter extends OncePerRequestFilter {
             return;
         }
         try {
-            var credenciales = new BasicAuthenticationConverter().convert(request);
-            if (credenciales == null) {
-                responder(response, 401, "Se requiere autenticacion HTTP Basic");
-                return;
-            }
             Identidad identidad;
-            try {
-                identidad = verificador.verificar(credenciales.getName(), credenciales.getCredentials().toString());
-            } finally {
-                credenciales.eraseCredentials();
+            if (header.startsWith("Bearer ")) {
+                identidad = verificador.verificarSesion(header);
+            } else {
+                var credenciales = new BasicAuthenticationConverter().convert(request);
+                if (credenciales == null) {
+                    responder(response, 401, "Se requiere autenticacion HTTP Basic");
+                    return;
+                }
+                try {
+                    identidad = verificador.verificar(credenciales.getName(), credenciales.getCredentials().toString());
+                } finally {
+                    credenciales.eraseCredentials();
+                }
             }
             var authentication = new UsernamePasswordAuthenticationToken(identidad, null,
                     List.of(new SimpleGrantedAuthority("ROLE_" + identidad.rol().name())));

@@ -25,24 +25,39 @@ export class AuthService {
   private readonly http = inject(HttpClient);
   private readonly current = signal<User | null>(null);
   readonly user = this.current.asReadonly();
-  private password = '';
+  private token = '';
+  private readonly sessionKey = 'nexo.session';
   private revision = 0;
 
-  private accept(account: AccountResponse, password: string) {
-    this.password = password;
+  private accept(account: AccountResponse, token: string) {
+    this.token = token;
+    sessionStorage.setItem(this.sessionKey, token);
     this.current.set({ ...account, id: String(account.id), biografia: account.biografia ?? '' });
   }
 
   get options() {
     const user = this.user();
     if (!user) throw new Error('Se requiere una sesión activa.');
-    const bytes = new TextEncoder().encode(user.correo + ':' + this.password);
-    return {
-      headers: {
-        Authorization:
-          'Basic ' + btoa(Array.from(bytes, (byte) => String.fromCharCode(byte)).join('')),
-      },
-    };
+    return { headers: { Authorization: 'Bearer ' + this.token } };
+  }
+
+  async restoreSession() {
+    const token = sessionStorage.getItem(this.sessionKey);
+    if (!token) return;
+
+    const revision = this.revision;
+    try {
+      const account = await firstValueFrom(
+        this.http.get<AccountResponse>('/api/auth/me', {
+          headers: { Authorization: 'Bearer ' + token },
+        }),
+      );
+      if (revision === this.revision) this.accept(account, token);
+    } catch (error) {
+      if (revision === this.revision && error instanceof HttpErrorResponse && error.status === 401) {
+        sessionStorage.removeItem(this.sessionKey);
+      }
+    }
   }
 
   async login(correo: string, password: string) {
@@ -51,9 +66,11 @@ export class AuthService {
       this.http.post<{ usuario: AccountResponse }>('/api/auth/login', {
         correo: correo.trim().toLowerCase(),
         password,
-      }),
+      }, { observe: 'response' }),
     );
-    if (revision === this.revision) this.accept(result.usuario, password);
+    const token = result.headers.get('X-Session-Token');
+    if (!result.body || !token) throw new Error('El servicio no devolvió una sesión.');
+    if (revision === this.revision) this.accept(result.body.usuario, token);
   }
 
   async register(nombre: string, correo: string, password: string) {
@@ -63,9 +80,11 @@ export class AuthService {
         nombre: nombre.trim(),
         correo: correo.trim().toLowerCase(),
         password,
-      }),
+      }, { observe: 'response' }),
     );
-    if (revision === this.revision) this.accept(account, password);
+    const token = account.headers.get('X-Session-Token');
+    if (!account.body || !token) throw new Error('El servicio no devolvió una sesión.');
+    if (revision === this.revision) this.accept(account.body, token);
   }
 
   async updateProfile(nombre: string, correo: string, biografia: string) {
@@ -82,7 +101,7 @@ export class AuthService {
         options,
       ),
     );
-    if (revision === this.revision) this.accept(account, this.password);
+    if (revision === this.revision) this.accept(account, this.token);
   }
 
   async recoveryCode() {
@@ -106,7 +125,11 @@ export class AuthService {
 
   logout() {
     this.revision++;
-    this.password = '';
+    if (this.token) {
+      this.http.post('/api/auth/logout', {}, this.options).subscribe({ error: () => {} });
+    }
+    this.token = '';
+    sessionStorage.removeItem(this.sessionKey);
     this.current.set(null);
   }
 }

@@ -14,13 +14,19 @@ describe('admin-api', () => {
     api = TestBed.inject(AdminApi);
     http = TestBed.inject(HttpTestingController);
   });
-  afterEach(() => http.verify());
+  afterEach(() => {
+    sessionStorage.removeItem('nexo.session');
+    http.verify();
+  });
 
   async function login(role: string) {
     const attempt = TestBed.inject(AuthService).login('admin@example.org', 'clave');
     http
       .expectOne('/api/auth/login')
-      .flush({ usuario: { id: 3, nombre: 'Ale', correo: 'admin@example.org', rol: role } });
+      .flush(
+        { usuario: { id: 3, nombre: 'Ale', correo: 'admin@example.org', rol: role } },
+        { headers: { 'X-Session-Token': 'token-demo' } },
+      );
     return attempt;
   }
 
@@ -36,6 +42,7 @@ describe('admin-api', () => {
     req.flush({ usuarios: [], totalPaginas: 2 });
     expect((await result).totalPaginas).toBe(2);
     TestBed.inject(AuthService).logout();
+    http.expectOne('/api/auth/logout').flush(null);
     expect(() => api.users(0)).toThrowError(/administradora/);
   });
   it('usa POST para crear y PUT para editar categorías', async () => {

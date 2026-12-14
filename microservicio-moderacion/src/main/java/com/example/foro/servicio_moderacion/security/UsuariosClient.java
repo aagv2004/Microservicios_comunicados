@@ -27,9 +27,16 @@ public class UsuariosClient implements VerificadorIdentidad {
 
     @Override
     public Identidad verificar(String correo, String password) {
+        var headers = new org.springframework.http.HttpHeaders();
+        headers.setBasicAuth(correo, password, StandardCharsets.UTF_8);
+        return verificarSesion(headers.getFirst("Authorization"));
+    }
+
+    @Override
+    public Identidad verificarSesion(String authorization) {
         try {
             var usuario = client.get().uri("/api/auth/me")
-                    .headers(headers -> headers.setBasicAuth(correo, password, StandardCharsets.UTF_8))
+                    .header("Authorization", authorization)
                     .retrieve().body(UsuarioResponse.class);
             if (usuario == null || usuario.id() == null || usuario.id() <= 0 || usuario.rol() == null) {
                 throw noDisponible();
