@@ -31,7 +31,7 @@ describe('account-page', () => {
       input.value = value;
       input.dispatchEvent(new Event('input'));
     }
-    host.querySelector('form')!.dispatchEvent(new Event('submit'));
+    host.querySelector('form')!.requestSubmit();
     const http = TestBed.inject(HttpTestingController);
     const req = http.expectOne('/api/auth/restablecer');
     expect(req.request.body).toEqual({

@@ -1,3 +1,4 @@
+import { provideLocationMocks } from '@angular/common/testing';
 import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
@@ -55,7 +56,11 @@ describe('Navegación del foro', () => {
     auth.recoveryCode.and.resolveTo('respaldo-123');
     TestBed.configureTestingModule({
       imports: [App],
-      providers: [...appConfig.providers, { provide: AuthService, useValue: auth }],
+      providers: [
+        ...appConfig.providers,
+        provideLocationMocks(),
+        { provide: AuthService, useValue: auth },
+      ],
     });
     spyOn(ForumService.prototype, 'loadTopics').and.callFake(async function (this: ForumService) {
       this.topics.set([topic]);
@@ -86,7 +91,7 @@ describe('Navegación del foro', () => {
     field.dispatchEvent(new Event('input'));
   }
   async function submit(selector = 'form') {
-    element(selector).dispatchEvent(new Event('submit'));
+    element<HTMLFormElement>(selector).requestSubmit();
     await render();
   }
 

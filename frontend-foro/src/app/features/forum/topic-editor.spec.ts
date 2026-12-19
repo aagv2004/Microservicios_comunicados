@@ -41,7 +41,7 @@ describe('topic-editor', () => {
       el.value = value;
       el.dispatchEvent(new Event(event));
     }
-    form.dispatchEvent(new Event('submit'));
+    form.requestSubmit();
     http
       .expectOne('/api/temas')
       .flush({ mensaje: 'Revisa los datos' }, { status: 400, statusText: 'Bad Request' });
@@ -52,7 +52,7 @@ describe('topic-editor', () => {
     expect(host.querySelector('[role=alert]')?.textContent).toContain('Revisa los datos');
     expect(host.querySelector<HTMLInputElement>('#topic-title')?.value).toBe('Mi tema');
     expect(navigate).not.toHaveBeenCalled();
-    form.dispatchEvent(new Event('submit'));
+    form.requestSubmit();
     const req = http.expectOne('/api/temas');
     expect(req.request.body.categoriaId).toBe(2);
     req.flush({ id: 75 });

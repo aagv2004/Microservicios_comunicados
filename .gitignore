@@ -16,3 +16,4 @@
 
 **/.docker-local/
 !.env.example
+frontend-foro/.scannerwork/

@@ -4,6 +4,7 @@
 !package.json
 !package-lock.json
 !angular.json
+!karma.conf.cjs
 !tsconfig.json
 !tsconfig.app.json
 !src/
